@@ -25,7 +25,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 - The microphone cuts off steeply below about 50 Hz; most energy is at 60 to 150 Hz. This is why the detector searches several bands.
 - 81 beats per minute with 0.2.1. No reference measurement was taken.
 
-## Next: phone test of 0.4.0
+## Next: phone test of 0.4.1
 
 1. Open the app: it asks for the microphone once, then the graph moves. Android shows its microphone dot while the app is open.
 2. Phone on the chest: does the heart light up within 10 seconds, and does the rate match a pulse count?

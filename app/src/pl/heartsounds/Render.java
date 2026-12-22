@@ -14,6 +14,9 @@ import java.util.Locale;
 final class Render {
     static final double TARGET = 12000, CEILING = 30000, MAX_GAIN = 3000, PCT = 0.99;
 
+    /** File name without .wav, for naming exports. */
+    static String base(String name) { return name.endsWith(".wav") ? name.substring(0, name.length() - 4) : name; }
+
     private interface Sink { void put(short v) throws IOException; }
     private static int read(File raw, Sink s) throws IOException {
         int rate = Wav.rate(raw); if (rate < 0) throw new IOException("this is not a recording from this app");

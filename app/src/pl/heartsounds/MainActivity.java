@@ -212,12 +212,11 @@ public class MainActivity extends Activity {
     }
 
     private File shareDir() { File d = new File(getCacheDir(), "share"); d.mkdirs(); return d; }
-    private static String base(String name) { return base(name); }
     /** One recording at a time; the lambda runs off the main thread. */
     private void work(String what, Job job) {
         if (busy) { notice = "Still working on the last request."; return; }
         busy = true;
-        new Thread(() -> { try { job.run(null); } catch (Exception e) { notice = what + ": " + e.getMessage(); } finally { busy = false; } }, "work").start();
+        new Thread(() -> { try { job.run(null); } catch (Throwable e) { notice = what + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()); } finally { busy = false; } }, "work").start();
     }
     /** Makes an MP3 of each recording with the current filter and pitch, then opens the share sheet. One recording with a measured rate gets it in the message. */
     private void sendMp3(String[] names) {
@@ -226,7 +225,7 @@ public class MainActivity extends Activity {
             File[] old = shareDir().listFiles(); // the receiving app may still be reading a recent one
             if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 3600_000L) f.delete();
             ArrayList<Uri> uris = new ArrayList<>();
-            for (String n : names) { File out = new File(shareDir(), base(n) + ".mp3"); Render.mp3(named(n), out, c, shift, base(n)); uris.add(uri("share", out.getName())); }
+            for (String n : names) { File out = new File(shareDir(), Render.base(n) + ".mp3"); Render.mp3(named(n), out, c, shift, Render.base(n)); uris.add(uri("share", out.getName())); }
             String text = null;
             if (names.length == 1) { int[] fs = {0}; Analysis a = Analysis.run(Render.plain(named(names[0]), fs), fs[0]); if (a.reliable) text = "My heartbeat: " + Math.round(a.rate) + " beats per minute."; }
             share(uris, "audio/mpeg", text, names.length == 1 ? "Send heartbeat" : "Send " + names.length + " heartbeats");
@@ -329,7 +328,7 @@ public class MainActivity extends Activity {
         /** Names come one per line. */
         @JavascriptInterface public void send(String names) { sendMp3(names.split("\n")); }
         @JavascriptInterface public void saveMp3(String name) {
-            final Cfg c = cfg; final double shift = shiftHz; export(base(name) + ".mp3", "audio/mpeg", tmp -> Render.mp3(named(name), tmp, c, shift, base(name)));
+            final Cfg c = cfg; final double shift = shiftHz; export(Render.base(name) + ".mp3", "audio/mpeg", tmp -> Render.mp3(named(name), tmp, c, shift, Render.base(name)));
         }
         @JavascriptInterface public void shareRaw(String name) { ArrayList<Uri> u = new ArrayList<>(); u.add(uri("raw", new File(name).getName())); share(u, "audio/wav", null, "Share raw recording"); }
         @JavascriptInterface public void saveRaw(String name) {
@@ -340,19 +339,19 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void saveFiltered(String name) {
             final Cfg c = cfg; if (c.raw()) { notice = "Choose Heart sounds or Wide first. Raw is saved with SAVE RAW WAV."; return; }
-            export(base(name) + "_" + c.tag() + ".wav", "audio/wav", tmp -> Render.wav(named(name), tmp, c, 0));
+            export(Render.base(name) + "_" + c.tag() + ".wav", "audio/wav", tmp -> Render.wav(named(name), tmp, c, 0));
         }
         /** Finds the beats in a recording and measures them. The result is read with analysis(). */
         @JavascriptInterface public void analyse(String name) {
             new Thread(() -> {
                 try { int[] fs = {0}; float[] x = Render.plain(named(name), fs); analysis = "{\"name\":" + jq(name) + ",\"a\":" + Analysis.run(x, fs[0]).json() + "}"; }
-                catch (Exception e) { notice = "Can't measure: " + e.getMessage(); analysis = "{\"name\":" + jq(name) + ",\"a\":null}"; }
+                catch (Throwable e) { notice = "Can't measure: " + e.getMessage(); analysis = "{\"name\":" + jq(name) + ",\"a\":null}"; }
             }, "analyse").start();
         }
         @JavascriptInterface public String analysis() { String a = analysis; analysis = null; return a == null ? "null" : a; }
         @JavascriptInterface public void saveCsv(String name) {
             final Cfg c = cfg; if (c.raw()) { notice = "Choose Heart sounds or Wide first. The CSV holds the filtered signal."; return; }
-            export(base(name) + "_" + c.tag() + ".csv", "text/csv", tmp -> Render.csv(named(name), tmp, c));
+            export(Render.base(name) + "_" + c.tag() + ".csv", "text/csv", tmp -> Render.csv(named(name), tmp, c));
         }
     }
 

@@ -162,6 +162,7 @@ public class DspTest {
         for (int i = 0; i < ak.beatOdd.length; i++) if (ak.beatOdd[i] != 0) { oddKnock++; if (ak.beatOdd[i] == 2 && Math.abs(ak.beatT[i] - 9) < 1) knockAt9 = true; }
         System.out.printf("   unusual beats: plain %d of %d, with knock %d of %d%n", oddPlain, an.beatOdd.length, oddKnock, ak.beatOdd.length);
         check("plain beats have no unusual beat; the knock is marked as a knock and nothing else is", oddPlain == 0 && knockAt9 && oddKnock <= 2);
+        check("export names drop .wav", Render.base("2026-11-20_08-00-00.wav").equals("2026-11-20_08-00-00") && Render.base("a.b").equals("a.b"));
         System.out.println("== Rhythm");
         float[] ect = new float[4000 * 40], af = new float[4000 * 40]; double tb1 = 0.5, tb2 = 0.5; double[] w1 = new double[ect.length], w2 = new double[ect.length]; int made = 0, beatsMade = 0;
         for (int i = 0; tb1 < 39; i++) { burst(w1, 4000, tb1, 0.03, 300, 45, 80); burst(w1, 4000, tb1 + 0.3, 0.02, 210, 60, 110); tb1 += i % 10 == 5 ? 0.58 : i % 10 == 6 ? 1.08 : i == 22 ? 1.66 : 0.83; if (i % 10 == 5 && tb1 < 39) made++; }

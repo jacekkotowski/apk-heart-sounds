@@ -16,7 +16,7 @@ An offline Android app that turns the phone's own microphone into a heart record
 
 Everything stays on the phone until you share it.
 
-Current version: 0.4.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
+Current version: 0.4.1. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
 
 ## How to get a good recording
 

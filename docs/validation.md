@@ -60,4 +60,4 @@ The patients are all with a murmur and 330 chosen at random from those without. 
 
 ## Removed in 0.3.0
 
-The murmur-like-sound flag. Its evaluation is in the git history of this file.
+The murmur-like-sound flag. The level it was based on is shown again since 0.3.1, as a plain number. Its evaluation is in the git history of this file.

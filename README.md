@@ -8,14 +8,14 @@ An offline Android app that turns the phone's own microphone into a heart record
 
 - **Listens before you record.** Open the app and it draws what the microphone hears. When it finds a heartbeat, the heart lights up with your rate and marks both heart sounds, so you know you have the right spot before you press REC.
 - **Sends a heartbeat.** One button makes an MP3 (about 120 kB for 30 seconds, 24 times smaller than the recording) and opens the share sheet with your rate in the message. The pitch is raised so the beat can be heard on a phone speaker; switch to true pitch for headphones.
-- **Measures it.** Every recording gets its rate, slowest and fastest beat, change from beat to beat, the time between the two heart sounds and between beats, main pitch, and how far the beats stand above the quiet.
+- **Measures it.** Every recording gets its rate, slowest and fastest beat, change from beat to beat, the time between the two heart sounds and between beats, main pitch, how far the beats stand above the quiet, and how much sound there is between the two heart sounds. The newest one is open when you start the app; STATS opens the others.
 - **Shows it.** The whole recording with both sounds marked (tap to play from there), every beat stacked as a heat map where your rhythm bends the lines, your typical beat, and your rate over time.
 - **Filters it.** The beat-locked filter learns what your heartbeat looks like and lowers everything that does not repeat with it: hiss, background sound, knocks.
 - **Handles many at once.** Mark recordings, then send or delete them together.
 
 Everything stays on the phone until you share it.
 
-Current version: 0.3.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
+Current version: 0.3.1. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
 
 ## How to get a good recording
 
@@ -63,12 +63,6 @@ bash build.sh        # writes HeartSounds.apk and prints its SHA-256
 - `bash tests/run.sh`: filters, detector, live detector, beat-locked filter, MP3 and files, on synthetic beats. Needs only a JDK.
 - `node tests/ui.js [folder]`: runs the screen in a headless browser with a stand-in for the Android side and saves screenshots. Needs Playwright for Node.
 - `tests/Eval.java` and `tests/score.py`: the detector on real recordings, see [docs/validation.md](docs/validation.md).
-
-## Known limits
-
-- Many phone microphones are weak below about 100 Hz, and some phones process the sound even on the unprocessed source. How well it works depends on the phone.
-- When both gaps between the heart sounds are about equally long, as in a fast heartbeat, the first and second sound can be swapped. The rate stays right.
-- "Unusual" beats differ from the recording's own typical beat, mostly because of a knock or movement.
 
 ## Licences
 

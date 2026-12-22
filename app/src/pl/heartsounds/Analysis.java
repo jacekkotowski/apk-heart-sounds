@@ -18,6 +18,8 @@ final class Analysis {
     float[] avg = new float[0], avgLo = new float[0], avgHi = new float[0]; double avgPre = 0.15;
     /** Slowest and fastest beat (5% and 95% of beats), usual change from one beat to the next in seconds, how far beats stand above the quiet moments in dB, strongest frequency of the beats in Hz. */
     double slow, fast, change, above, pitch;
+    /** Sound at 150-600 Hz between S1 and S2 compared with the gap after S2, in dB: middle value over the beats. */
+    double between = Double.NaN;
     /** Loudness over the whole recording, 100 points per second from traceAt seconds, 999 is full height. */
     int[] trace = new int[0]; double traceAt;
     /** Every beat: time of its first sound, length to the next (0 when unknown), and why it is unusual (0 not, 1 timing, 2 knock or loud noise, 3 different shape). */
@@ -93,6 +95,14 @@ final class Analysis {
         return k < 10 ? 0 : (k * sxy - sx * sy) / Math.sqrt(Math.max(1e-12, (k * sxx - sx * sx) * (k * syy - sy * sy)));
     }
 
+    private static double mean(double[] e, int from, int to) { double s = 0; for (int i = from; i <= to; i++) s += e[i]; return s / (to - from + 1); }
+    /** Loudness curve of one band, 200 points per second. */
+    private static double[] loudness(float[] x, double fs, double lo, double hi, int skip, int k) {
+        Biquad[] hp = Biquad.butter(true, 4, fs, lo), lp = Biquad.butter(false, 4, fs, hi); Envelope en = new Envelope(fs, 20); double[] e = new double[x.length - skip];
+        for (int i = 0; i < x.length; i++) { double v = en.put(Biquad.run(lp, Biquad.run(hp, x[i]))); if (i >= skip) e[i - skip] = v; }
+        return blockMean(e, k);
+    }
+
     static Analysis run(float[] x, double fs) {
         Analysis a = new Analysis(); a.seconds = x.length / fs;
         int k = (int) Math.round(fs * STEP), skip = (int) (0.3 * fs);
@@ -100,9 +110,7 @@ final class Analysis {
         // Loudness curves, one per search band. The last is the whole heart-sound band.
         int nb = BANDS.length; double[][] curve = new double[nb][];
         for (int b = 0; b < nb; b++) {
-            Biquad[] hp = Biquad.butter(true, 4, fs, BANDS[b][0]), lp = Biquad.butter(false, 4, fs, BANDS[b][1]); Envelope en = new Envelope(fs, 20);
-            double[] E = new double[x.length - skip]; for (int i = 0; i < x.length; i++) { double v = en.put(Biquad.run(lp, Biquad.run(hp, x[i]))); if (i >= skip) E[i - skip] = v; }
-            curve[b] = blockMean(E, k);
+            curve[b] = loudness(x, fs, BANDS[b][0], BANDS[b][1], skip, k);
         }
         double[] e = curve[nb - 1]; int n = e.length; double t0 = skip / fs;
         double cap = pct(e, 0.97); if (cap <= 0) { a.why = "the recording is silent"; return a; }
@@ -145,12 +153,14 @@ final class Analysis {
             else { p1[nc] = b; p2[nc] = seq[i + 1]; both[nc++] = good; }
         }
         // Whole beats: S1, S2 and the next S1 all found.
-        double[] iv = new double[nc], sg = new double[nc], ch = new double[nc]; int ni = 0, nd = 0, goodBeats = 0; boolean prev = false;
+        double[] iv = new double[nc], sg = new double[nc], ch = new double[nc], sys = new double[nc], mid = loudness(x, fs, 150, 600, skip, k); int ni = 0, nd = 0, nm = 0, goodBeats = 0, in = (int) (0.07 / STEP), out = (int) (0.06 / STEP); boolean prev = false;
         for (int i = 0; i < nc; i++) {
             if (both[i]) goodBeats++;
             boolean whole = i + 1 < nc && both[i] && both[i + 1]; int len = whole ? p1[i + 1] - p1[i] : 0; whole &= len >= 0.7 * T && len <= 1.4 * T;
             if (whole) { iv[ni] = len * STEP; sg[ni++] = (p2[i] - p1[i]) * STEP; if (prev) ch[nd++] = Math.abs(iv[ni - 1] - iv[ni - 2]); }
-            prev = whole;
+            prev = whole; if (!whole) continue;
+            int sA = p1[i] + in, sB = p2[i] - out, dA = p2[i] + in, dB = p1[i + 1] - out;
+            if (sB - sA >= 3 && dB - dA >= 3) sys[nm++] = 20 * Math.log10((mean(mid, sA, sB) + 1e-9) / (mean(mid, dA, dB) + 1e-9));
         }
         a.found = goodBeats / (double) nc; a.beats = ni;
         a.s1 = new double[nc]; a.s2 = new double[nc]; for (int i = 0; i < nc; i++) { a.s1[i] = t0 + p1[i] * STEP; a.s2[i] = t0 + p2[i] * STEP; }
@@ -158,6 +168,7 @@ final class Analysis {
         double[] ivs = Arrays.copyOf(iv, ni);
         a.cycle = pct(ivs, 0.5); a.rate = 60 / a.cycle; a.spread = (pct(ivs, 0.75) - pct(ivs, 0.25)) / a.cycle; a.s1s2 = pct(Arrays.copyOf(sg, ni), 0.5);
         a.slow = 60 / pct(ivs, 0.95); a.fast = 60 / pct(ivs, 0.05); a.change = nd == 0 ? Double.NaN : pct(Arrays.copyOf(ch, nd), 0.5);
+        if (nm >= 5) a.between = pct(Arrays.copyOf(sys, nm), 0.5);
         a.above = 20 * Math.log10((pct(e, 0.95) + 1e-9) / (pct(e, 0.2) + 1e-9)); a.pitch = pitch(x, fs, a.s1);
 
         // Typical beat: line the beats up on S1 and take the middle value at each moment, so knocks and noise drop out.
@@ -207,7 +218,7 @@ final class Analysis {
     private static String num(double v) { return Double.isNaN(v) || Double.isInfinite(v) ? "null" : String.format(Locale.ROOT, "%.3f", v); }
     String json() {
         return "{\"reliable\":" + reliable + ",\"why\":\"" + why + "\",\"seconds\":" + num(seconds) + ",\"rate\":" + num(rate) + ",\"cycle\":" + num(cycle) + ",\"s1s2\":" + num(s1s2) + ",\"spread\":" + num(spread)
-                + ",\"beats\":" + beats + ",\"found\":" + num(found) + ",\"slow\":" + num(slow) + ",\"fast\":" + num(fast) + ",\"change\":" + num(change) + ",\"above\":" + num(above) + ",\"pitch\":" + num(pitch) + ",\"traceAt\":" + num(traceAt) + ",\"trace\":" + Arrays.toString(trace).replace(" ", "")
+                + ",\"beats\":" + beats + ",\"found\":" + num(found) + ",\"slow\":" + num(slow) + ",\"fast\":" + num(fast) + ",\"change\":" + num(change) + ",\"above\":" + num(above) + ",\"pitch\":" + num(pitch) + ",\"between\":" + num(between) + ",\"traceAt\":" + num(traceAt) + ",\"trace\":" + Arrays.toString(trace).replace(" ", "")
                 + ",\"bt\":" + arr(beatT) + ",\"bi\":" + arr(beatLen) + ",\"bo\":" + Arrays.toString(beatOdd).replace(" ", "") + ",\"s1\":" + arr(s1) + ",\"s2\":" + arr(s2) + ",\"step\":" + STEP + ",\"pre\":" + avgPre + ",\"avg\":" + arr(avg) + ",\"lo\":" + arr(avgLo) + ",\"hi\":" + arr(avgHi) + "}";
     }
 }

@@ -16,7 +16,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 | MP3, 32 kbit/s (0.3.0) | Decoded with ffmpeg: coding error 70 dB below the sound, 120 kB for 30 s. Encoding speed on a phone unknown, 0.4 s on a computer |
 | Send, bulk send, bulk delete (0.3.0) | Tested in a headless browser. The Android share sheet not run on a phone |
 | Measurements and graphs (0.3.0) | Tested on synthetic beats and in a headless browser |
-| Murmur flag | Removed in 0.3.0 |
+| Sound between S1 and S2, as a number in dB | Back in 0.3.1 without the flag. Tested on synthetic beats |
 
 ## Found on the owner's phone (one 30 s recording, 2026-11-11)
 

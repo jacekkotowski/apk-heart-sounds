@@ -44,7 +44,7 @@ input[type=text]{flex:1;min-width:0;min-height:40px;font:inherit;color:var(--fg)
 .scr{overflow-x:auto;border-radius:4px}.scr canvas{width:auto;max-width:none}
 .k{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px}
 .top{display:flex;gap:10px;align-items:center;min-height:44px;width:100%;text-align:left;background:none;border:0;padding:0}.top .t{flex:1;min-width:0}.top .bpm{font:600 16px var(--mono)}
-.top input{width:22px;height:22px;accent-color:var(--play)}
+.chip{border:1px solid var(--line);border-radius:4px;padding:8px 10px;font-size:14px;font-weight:600;background:var(--bg)}.top input{width:22px;height:22px;accent-color:var(--play)}
 #sel{position:sticky;bottom:0;display:flex;gap:6px;padding:10px 16px;background:var(--panel);border-top:1px solid var(--line)}#sel button{flex:1;padding:0 6px;font-size:14px}
 #empty{color:var(--dim);padding:14px 0}
 [hidden]{display:none!important}
@@ -157,6 +157,7 @@ function row(r, st) {
   else { top.setAttribute("aria-expanded", open === r.name); top.addEventListener("click", () => show(open === r.name ? null : r.name)); }
   const t = div("t"); t.append(div("n", title(r.name)), div("m", fmt(r.secs) + " · " + mb(r.bytes))); top.append(t);
   const a = ana[r.name]; if (a && a.reliable) top.append(div("bpm", Math.round(a.rate) + " bpm"));
+  if (!picked) top.append(div("chip", open === r.name ? "CLOSE" : "STATS"));
   d.append(top); if (picked || open !== r.name) return d;
   const playing = st.play === r.name, x = div("a");
   x.append(btn(playing ? "STOP" : "PLAY", () => { playing ? A.stopPlay() : A.play(r.name); }, "pl"), btn("SEND HEARTBEAT", () => A.send(r.name), "pl"), btn("MORE", () => { more = !more; confirmDel = null; renaming = null; render(); }));
@@ -208,6 +209,7 @@ function anaPanel(a, name) {
     tile(Math.round(a.rate), "beats per minute"); tile(Math.round(a.slow) + "–" + Math.round(a.fast), "slowest–fastest"); tile(a.change === null ? "–" : ms(a.change), "change beat to beat");
     tile(ms(a.s1s2), "first to second sound"); tile(ms(a.cycle - a.s1s2), "second to next first"); tile(ms(a.cycle), "one beat");
     tile(a.beats, "clean beats"); tile(Math.round(a.pitch) + " Hz", "main pitch"); tile(Math.round(a.above) + " dB", "beats above quiet");
+    tile(a.s1.length, "beats found"); tile((a.s1s2 / a.cycle * 100).toFixed(0) + "%", "S1–S2 share of a beat"); tile(a.between === null ? "–" : (a.between > 0 ? "+" : "") + a.between.toFixed(1) + " dB", "sound in S1–S2 gap against S2–S1 gap");
     p.append(st);
   } else p.append(div("", "No clear heartbeat: " + a.why + "."));
   if (a.trace && a.trace.length) {
@@ -289,7 +291,7 @@ function tick() {
 let newest = null;
 $("recb").addEventListener("click", () => { say(""); if (was.rec) A.stopRec(); else { sendCfg(); A.startRec(); } });
 sendCfg(); setView(); draw();
-if (A) { refresh(); setInterval(tick, 100); tick(); } else say("Open this inside the app.");
+if (A) { refresh(); if (items.length) show(items[0].name); setInterval(tick, 100); tick(); } else say("Open this inside the app.");
 window.addEventListener("resize", draw);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && A) { refresh(); fillMics(); sendCfg(); } });
 $("mic").addEventListener("pointerdown", () => { if (A && !was.rec) fillMics(); });

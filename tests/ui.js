@@ -6,7 +6,7 @@ const bump=(t,c,w)=>Math.exp(-((t-c)**2)/w);
 window.__make=()=>{const avg=[],lo=[],hi=[],bt=[],bi=[],bo=[],s1=[],s2=[],trace=new Array(2970).fill(0).map(()=>20+Math.random()*30);let t=.5,i=0;
  while(t<29){const iv=.74+.05*Math.sin(i/3);s1.push(t);s2.push(t+.31);bt.push(t);bi.push(iv);bo.push(i==9?1:i==20?2:0);for(let k=-12;k<50;k++){const q=Math.round((t-.3)*100)+k;if(q>=0&&q<2970)trace[q]+=700*bump(k/100,0,.0009)+480*bump(k/100,.31,.0006);}t+=iv;i++;}
  for(let i=0;i<200;i++){const t=i*.005-.15,v=10+60*bump(t,0,.0009)+45*bump(t,.31,.0006)+60*bump(t,.74,.0009);avg.push(v);lo.push(v*.8);hi.push(v*1.25);}
- return {reliable:true,why:'',seconds:30,rate:81.1,cycle:.74,s1s2:.31,spread:.05,beats:34,found:.97,slow:74.2,fast:88.7,change:.018,above:21.3,pitch:82,traceAt:.3,trace,bt,bi,bo,s1,s2,step:.005,pre:.15,avg,lo,hi};};
+ return {reliable:true,why:'',seconds:30,rate:81.1,cycle:.74,s1s2:.31,spread:.05,beats:34,found:.97,slow:74.2,fast:88.7,change:.018,above:21.3,pitch:82,between:-0.9,traceAt:.3,trace,bt,bi,bo,s1,s2,step:.005,pre:.15,avg,lo,hi};};
 window.Android=new Proxy({},{get:(t,k)=>(...a)=>{__c.push(k+':'+a.join(','));
  if(k=='microphones')return JSON.stringify([{id:7,name:'Phone microphone (bottom) #7'},{id:9,name:'Phone microphone (back) #9'}]);
  if(k=='unprocessed'||k=='rename')return true;
@@ -29,6 +29,7 @@ window.Android=new Proxy({},{get:(t,k)=>(...a)=>{__c.push(k+':'+a.join(','));
   const text = s => pg.textContent(s), press = t => pg.click(`button:text-is("${t}")`), calls = () => pg.evaluate('__c'), wait = ms => pg.waitForTimeout(ms);
   await wait(500); const first = await calls();
   check('listens on its own before anything is recorded', first.includes('listen:') && !first.includes('startRec:') && (await text('#q')).includes('Searching'));
+  check('the newest recording shows its measurements and graphs at once', (await text('.ana')).includes('beats per minute') && await pg.locator('.ana canvas').count() === 4 && await pg.locator('.chip:text-is("STATS")').count() === 2);
   await pg.evaluate('window.__rate=72.3'); await wait(6000); await pg.screenshot({ path: shot('ui_listen.png') });
   check('live heartbeat shows 72 bpm', await text('#bpm') === '72' && await text('#q') === 'bpm' && await pg.isVisible('#bpm'));
   const ink = await pg.evaluate(`(()=>{const c=document.getElementById('scope'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i+1]>150&&d[i]<160)n++;return n})()`);
@@ -43,7 +44,7 @@ window.Android=new Proxy({},{get:(t,k)=>(...a)=>{__c.push(k+':'+a.join(','));
   await pg.evaluate(`window.__rec=false;__files.unshift({name:'2026-11-20_08-00-00.wav',rate:48000,secs:30,bytes:2880044})`); await wait(700);
   check('a new recording is opened and measured at once', (await calls()).includes('analyse:2026-11-20_08-00-00.wav') && (await text('.ana')).includes('81beats per minute'));
   await pg.setViewportSize({ width: 393, height: 1500 }); await wait(200); await pg.evaluate('render()'); await wait(200); await pg.screenshot({ path: shot('ui_measure.png') }); await pg.setViewportSize({ width: 393, height: 830 });
-  const an = await text('.ana'); check('measurements', ['74–89', '18 ms', '310 ms', '430 ms', '740 ms', '82 Hz', '21 dB'].every(t => an.includes(t)));
+  const an = await text('.ana'); check('measurements', ['74–89', '18 ms', '310 ms', '430 ms', '740 ms', '82 Hz', '21 dB', '-0.9 dB', '42%'].every(t => an.includes(t)));
   await pg.locator('canvas[aria-label="Rate over time"]').click({ position: { x: 100, y: 40 } }); check('tapping a beat shows its values', /Beat \d+ at [\d.]+ s: \d+ per minute/.test(await text('.ana')));
   await pg.locator('canvas[aria-label="Whole recording"]').click({ position: { x: 72, y: 40 } }); await wait(200); const c1 = await calls(); check('tapping the whole recording plays from there', c1.includes('play:2026-11-20_08-00-00.wav') && c1.some(c => c.startsWith('seek:0.')));
   await press('SEND HEARTBEAT'); check('send heartbeat', (await calls()).includes('send:2026-11-20_08-00-00.wav'));

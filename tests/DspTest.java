@@ -145,6 +145,9 @@ public class DspTest {
         System.out.printf("   noise only: reliable %b (%s);  with a knock: rate %.1f;  in loud noise: reliable %b, rate %.1f%n", ao.reliable, ao.why, ak.rate, al.reliable, al.rate);
         check("72 beats per minute is measured within 1, S1-S2 gap within 20 ms", an.reliable && Math.abs(an.rate - 72) < 1 && Math.abs(an.s1s2 - 0.30) < 0.02);
         check("steady beats: slowest and fastest within 2 of 72, change under 11 ms, main pitch near 45 Hz", an.slow > 70 && an.fast < 74 && an.change < 0.011 && Math.abs(an.pitch - 45) < 8);
+        float[] hiss = plain.clone(); for (double tb = 0.4; tb < 29.4; tb += 60 / 72.0) for (int i = (int) ((tb + 0.08) * 4000); i < (tb + 0.23) * 4000; i++) hiss[i] += 25 * R.nextGaussian();
+        Analysis ah = Analysis.run(hiss, 4000); System.out.printf("   sound between S1 and S2: plain %.1f dB, with hiss added there %.1f dB%n", an.between, ah.between);
+        check("sound between S1 and S2 is near 0 dB for plain beats and clearly higher with hiss added there", Math.abs(an.between) < 2 && ah.between > 5);
         check("noise without beats gives no rate", !ao.reliable);
         check("a knock on the phone does not change the rate", ak.reliable && Math.abs(ak.rate - 72) < 1);
         check("beats in noise twelve times stronger than in the plain test still give the rate", al.reliable && Math.abs(al.rate - 72) < 2);

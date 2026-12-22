@@ -9,13 +9,14 @@ An offline Android app that turns the phone's own microphone into a heart record
 - **Listens before you record.** Open the app and it draws what the microphone hears. When it finds a heartbeat, the heart lights up with your rate and marks both heart sounds, so you know you have the right spot before you press REC.
 - **Sends a heartbeat.** One button makes an MP3 (about 120 kB for 30 seconds, 24 times smaller than the recording) and opens the share sheet with your rate in the message. The pitch is raised so the beat can be heard on a phone speaker; switch to true pitch for headphones.
 - **Measures it.** Every recording gets its rate, slowest and fastest beat, change from beat to beat, the time between the two heart sounds and between beats, main pitch, how far the beats stand above the quiet, and how much sound there is between the two heart sounds. The newest one is open when you start the app; STATS opens the others.
+- **Finds irregular beats.** Early beats and pauses are named, counted and marked; tap one to hear it. A plot of each beat against the next shows at a glance whether the rhythm is steady, slips now and then, or is irregular throughout.
 - **Shows it.** The whole recording with both sounds marked (tap to play from there), every beat stacked as a heat map where your rhythm bends the lines, your typical beat, and your rate over time.
 - **Filters it.** The beat-locked filter learns what your heartbeat looks like and lowers everything that does not repeat with it: hiss, background sound, knocks.
 - **Handles many at once.** Mark recordings, then send or delete them together.
 
 Everything stays on the phone until you share it.
 
-Current version: 0.3.1. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
+Current version: 0.4.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
 
 ## How to get a good recording
 
@@ -44,6 +45,7 @@ MORE on a recording: save MP3, raw WAV, filtered WAV or graph CSV to Download/He
 
 - The saved recording is always the raw 16-bit microphone signal: no automatic level, no gate, no noise reduction. Filters apply to the graph, playback and exports.
 - **Detector** (`Analysis.java`): loudness curves in four bands, each weighted by how clearly it repeats; beat length from how well the sum matches itself when shifted; the best path of beats through the recording; then a second pass with the learned shape of one beat. A rate is shown only when the beats look enough alike. While listening, the same code runs once a second on the last 10 seconds.
+- **Rhythm** (also `Analysis.java`): a second pass finds each beat by its sound alone, with hardly any opinion on when it should come. A beat is early when its gap is under 78% of the gaps around it, and there is a pause when the gap is over 140%. The rhythm is irregular throughout when at least half of the beats jump in length by more than 12%.
 - **Beat-locked filter** (`BeatFilter.java`): lays all beats on top of each other and takes the middle value for each moment and frequency. What repeats is kept, a level that never changes is lowered, and anything far louder than usual at that moment is pulled down. It makes beats look more alike, so measurements never use it. When no reliable beats are found, and on the live graph, a filter that only knows steady noise is used.
 - **MP3** (`Mp3.java`): mono, 16 kHz, 32 kbit/s, made by [jump3r](https://central.sonatype.com/artifact/de.sciss/jump3r), LAME in Java. LAME's hearing threshold is switched off because it discards the lowest notes first.
 
@@ -62,7 +64,7 @@ bash build.sh        # writes HeartSounds.apk and prints its SHA-256
 
 - `bash tests/run.sh`: filters, detector, live detector, beat-locked filter, MP3 and files, on synthetic beats. Needs only a JDK.
 - `node tests/ui.js [folder]`: runs the screen in a headless browser with a stand-in for the Android side and saves screenshots. Needs Playwright for Node.
-- `tests/Eval.java` and `tests/score.py`: the detector on real recordings, see [docs/validation.md](docs/validation.md).
+- `tests/Eval.java`, `tests/Irregular.java` and `tests/score.py`: the detector and the rhythm on real recordings, see [docs/validation.md](docs/validation.md).
 
 ## Licences
 

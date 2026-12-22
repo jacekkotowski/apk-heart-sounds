@@ -1,6 +1,6 @@
 # Validation
 
-Last updated: 2026-12-22, version 0.3.0
+Last updated: 2026-12-22, version 0.4.0
 
 ## What was tested
 
@@ -12,11 +12,11 @@ The weights of the "is this a heartbeat" rule were fitted on patients with even 
 
 ## Results
 
-| 869 recordings | 0.2.1 | 0.3.0 |
+| 869 recordings | 0.2.1 | 0.4.0 |
 |---|---|---|
-| Clean: heartbeat found and rate within 5 per minute | 80% | 84% |
-| Clean: rate shown but wrong by more than 10% | 4% | 3% |
-| Clean: first heart sound marked in the right place | 70% | 78% |
+| Clean: heartbeat found and rate within 5 per minute | 80% | 86% |
+| Clean: rate shown but wrong by more than 10% | 4% | 2% |
+| Clean: first heart sound marked in the right place | 70% | 83% |
 | Clean: first and second sound swapped | 10% | 9% |
 | Through a phone: found and rate within 5 | 44% * | 52% |
 | Through a phone: rate shown but wrong by more than 10% | 8% * | 1% |
@@ -24,7 +24,21 @@ The weights of the "is this a heartbeat" rule were fitted on patients with even 
 
 \* 0.2.1 crashed on some noisy recordings, which stopped that run after 738 of 869. The crash is fixed.
 
-Live detector, which hears 10 seconds at a time (0.3.0 only): clean 77% found and right, 3% wrong; through a phone 34% found and right, 1% wrong. Over all 3,514 noise-only runs, long and short, 2 showed a rate.
+Live detector, which hears 10 seconds at a time (0.4.0 only): clean 79% found and right, 4% wrong; through a phone 35% found and right, 1% wrong. Over all 3,514 noise-only runs, long and short, 2 showed a rate.
+
+## Rhythm
+
+Real recordings with at least 14 annotated beats in a row (1,076 of them) were cut at the beats and put together again with a known rhythm (`tests/Irregular.java`). The limits were chosen on a quarter of these recordings; the numbers are for all of them.
+
+| Rhythm made | Rhythm judged | Found | Wrong marks per minute |
+|---|---|---|---|
+| Every 8th beat 30% early | 91% of recordings | 86% of 599 early beats | 0.6 early, 0.4 pauses |
+| Every 8th beat missing | 89% | 77% of 3,197 pauses | 0.8 early, 0.2 pauses |
+| Every beat a different length | 62% | 91% of these called irregular throughout | |
+| As recorded | 92% | 45% of 95 early beats and 57% of 21 pauses in the annotation | 0.4 early, 0.2 pauses; none in 93% of recordings |
+| As recorded, with phone noise at 6 dB | 78% | 42% of 53 and 41% of 17 | 1.1 early, 0.3 pauses; none in 78% of recordings |
+
+3% of recordings as recorded were called irregular throughout. In the fastest hearts there was no room to move a beat 30% earlier, so those had no early beats made. When the beats are not clear enough the app says that it cannot judge the rhythm.
 
 ## Beat-locked filter
 
@@ -41,8 +55,8 @@ The knocks are included, which is why the ratios are lower than the noise level 
 ## Not tested
 
 - Real phone recordings with a reference, and adults. One 30-second phone recording of an adult was measured with 0.2.1 only.
-- "Unusual" beats, and the accuracy of single beat times. Beat times have a step of 5 ms, so a change from beat to beat of a few ms is at the limit.
-- Hearts with an irregular rhythm.
+- The "sounds different" and "knock" marks, and the accuracy of single beat times. Beat times have a step of 5 ms, so a change from beat to beat of a few ms is at the limit.
+- People with an irregular rhythm. The irregular recordings above were made from regular ones.
 
 ## Reproduce
 
@@ -54,6 +68,7 @@ C=out/test:app/libs/jump3r-1.0.5.jar
 java -cp $C pl.heartsounds.Eval <folder> clean > clean.csv        # or 0 for the phone at 0 dB, none for noise only
 java -cp $C pl.heartsounds.Eval <folder> clean 10 > live.csv      # 10 seconds, as the live detector hears it
 python3 tests/score.py --odd clean.csv
+java -cp $C pl.heartsounds.Irregular <folder> early > early.csv   # or pause, random, even
 ```
 
 The patients are all with a murmur and 330 chosen at random from those without. Another choice of 330 changes the numbers slightly.

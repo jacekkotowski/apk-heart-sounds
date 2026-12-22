@@ -16,6 +16,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 | MP3, 32 kbit/s (0.3.0) | Decoded with ffmpeg: coding error 70 dB below the sound, 120 kB for 30 s. Encoding speed on a phone unknown, 0.4 s on a computer |
 | Send, bulk send, bulk delete (0.3.0) | Tested in a headless browser. The Android share sheet not run on a phone |
 | Measurements and graphs (0.3.0) | Tested on synthetic beats and in a headless browser |
+| Early beats, pauses, irregular rhythm (0.4.0) | Tested on real recordings cut and rejoined with a known rhythm, see docs/validation.md. Not tested on a person with an irregular heart |
 | Sound between S1 and S2, as a number in dB | Back in 0.3.1 without the flag. Tested on synthetic beats |
 
 ## Found on the owner's phone (one 30 s recording, 2026-11-11)
@@ -24,7 +25,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 - The microphone cuts off steeply below about 50 Hz; most energy is at 60 to 150 Hz. This is why the detector searches several bands.
 - 81 beats per minute with 0.2.1. No reference measurement was taken.
 
-## Next: phone test of 0.3.0
+## Next: phone test of 0.4.0
 
 1. Open the app: it asks for the microphone once, then the graph moves. Android shows its microphone dot while the app is open.
 2. Phone on the chest: does the heart light up within 10 seconds, and does the rate match a pulse count?

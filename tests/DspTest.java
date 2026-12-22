@@ -162,6 +162,16 @@ public class DspTest {
         for (int i = 0; i < ak.beatOdd.length; i++) if (ak.beatOdd[i] != 0) { oddKnock++; if (ak.beatOdd[i] == 2 && Math.abs(ak.beatT[i] - 9) < 1) knockAt9 = true; }
         System.out.printf("   unusual beats: plain %d of %d, with knock %d of %d%n", oddPlain, an.beatOdd.length, oddKnock, ak.beatOdd.length);
         check("plain beats have no unusual beat; the knock is marked as a knock and nothing else is", oddPlain == 0 && knockAt9 && oddKnock <= 2);
+        System.out.println("== Rhythm");
+        float[] ect = new float[4000 * 40], af = new float[4000 * 40]; double tb1 = 0.5, tb2 = 0.5; double[] w1 = new double[ect.length], w2 = new double[ect.length]; int made = 0, beatsMade = 0;
+        for (int i = 0; tb1 < 39; i++) { burst(w1, 4000, tb1, 0.03, 300, 45, 80); burst(w1, 4000, tb1 + 0.3, 0.02, 210, 60, 110); tb1 += i % 10 == 5 ? 0.58 : i % 10 == 6 ? 1.08 : i == 22 ? 1.66 : 0.83; if (i % 10 == 5 && tb1 < 39) made++; }
+        for (int i = 0; tb2 < 39; i++) { burst(w2, 4000, tb2, 0.03, 300, 45, 80); burst(w2, 4000, tb2 + 0.28, 0.02, 210, 60, 110); beatsMade++; tb2 += 0.55 + 0.6 * R.nextDouble(); }
+        for (int i = 0; i < ect.length; i++) { ect[i] = (float) (w1[i] + 8 * R.nextGaussian()); af[i] = (float) (w2[i] + 8 * R.nextGaussian()); }
+        Analysis ae = Analysis.run(ect, 4000), aa = Analysis.run(af, 4000);
+        System.out.printf("   %d early beats and 1 pause made: %d and %d found, jumps %.0f%%;  random rhythm: found %b, %d beats of %d, jumps %.0f%%;  steady: %d and %d%n", made, ae.early, ae.pauses, 100 * ae.swing, aa.reliable, aa.s1.length, beatsMade, 100 * aa.swing, an.early, an.pauses);
+        check("every early beat and the pause are found, and nothing else", ae.reliable && ae.early == made && ae.pauses == 1);
+        check("a random rhythm is found, called irregular throughout, and counted within 2 beats", aa.reliable && aa.swing >= Analysis.UNEVEN && Math.abs(aa.s1.length - beatsMade) <= 2);
+        check("a steady rhythm has no early beats, pauses or jumps", an.early == 0 && an.pauses == 0 && an.swing == 0);
         System.out.println("== Beat-locked noise reduction");
         float[] noisyBeats = new float[L]; for (int i = 0; i < L; i++) noisyBeats[i] = (float) (c4[i] + 60 * R.nextGaussian()); for (int i = 0; i < 240; i++) noisyBeats[4000 * 12 + i] += 3000 * Math.sin(2 * Math.PI * 110 * i / 4000.0);
         Analysis ab = Analysis.run(noisyBeats, 4000); float[] fb = BeatFilter.run(noisyBeats, 4000, ab.s1, 0.1); double e0 = 0, e1 = 0, kn = 0, bp = 0, bq = 0;

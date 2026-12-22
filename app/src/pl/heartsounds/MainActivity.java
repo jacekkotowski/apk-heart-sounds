@@ -2,6 +2,7 @@ package pl.heartsounds;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -30,6 +31,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
@@ -39,14 +41,16 @@ public class MainActivity extends Activity {
     private static final int BG = Color.rgb(27, 36, 48);
     private WebView web;
     private volatile int source = MediaRecorder.AudioSource.UNPROCESSED, device = 0, durSec = 30;
-    private volatile double shiftHz = 0;
-    private volatile Cfg cfg = new Cfg(20, 200, 0, 0.2);
+    private volatile double shiftHz = 250;
+    private volatile Cfg cfg = new Cfg(20, 200, 0, 0.2, true);
     private boolean pending;
     private volatile Thread player;
-    private volatile boolean playStop, busy;
+    private volatile boolean playStop, busy, rendering;
     private volatile String playName, notice;
     private volatile double playPos, playDur, seekTo = -1;
     private volatile String analysis;
+    private volatile Listener listener; private volatile boolean visible, asked; private volatile long recAsked;
+    private volatile float listenLevel; private volatile long listenClip; private volatile String listenInfo = "";
 
     static String micName(AudioDeviceInfo d) {
         int t = d.getType(); String kind;
@@ -87,8 +91,36 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
+    /** Runs the microphone for the graph and the heartbeat search only. Nothing is saved. Stops when the app leaves the screen. */
+    private final class Listener extends Thread {
+        volatile boolean on = true; private final int src = source, dev = device; private final Cfg c = cfg;
+        Listener() { super("listen"); }
+        @Override public void run() {
+            Mic mic = null; Live live = null;
+            try {
+                mic = new Mic(MainActivity.this, src, dev); listenInfo = mic.info; live = new Live(mic.rate, c); short[] pcm = new short[mic.rate / 50];
+                while (mic.read(pcm, () -> on)) {
+                    int pk = 0; for (short v : pcm) { pk = Math.max(pk, Math.abs((int) v)); live.put(v); }
+                    listenLevel = Mic.level(pk); if (pk >= 32000) listenClip = System.currentTimeMillis() + 1000;
+                }
+            } catch (Exception e) {
+                if (on) { notice = "Can't listen: " + e.getMessage(); try { sleep(3000); } catch (InterruptedException ignored) {} } // then the screen asks again
+            } finally {
+                if (live != null) live.stop(); if (mic != null) mic.close(); listenLevel = 0;
+                synchronized (MainActivity.this) { if (listener == this) listener = null; }
+            }
+        }
+    }
+    private void stopListening() {
+        Listener l; synchronized (this) { l = listener; listener = null; }
+        if (l == null) return;
+        l.on = false; l.interrupt(); try { l.join(1500); } catch (InterruptedException ignored) {}
+    }
+    @Override protected void onResume() { super.onResume(); visible = true; }
+    @Override protected void onPause() { visible = false; stopListening(); super.onPause(); }
+
     private void startRecording() {
-        stopPlayback();
+        recAsked = System.currentTimeMillis(); stopListening(); stopPlayback();
         String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date());
         Cfg c = cfg;
         Intent i = new Intent(this, RecService.class).putExtra("source", source).putExtra("device", device).putExtra("dur", durSec).putExtra("delay", 3)
@@ -100,7 +132,7 @@ public class MainActivity extends Activity {
         if (code != REQ_PERM) return;
         for (int k = 0; k < perms.length; k++) {
             if (Manifest.permission.RECORD_AUDIO.equals(perms[k]) && res[k] != PackageManager.PERMISSION_GRANTED) {
-                notice = "Recording needs the microphone. Allow it in Android Settings > Apps > Heart Sounds > Permissions.";
+                notice = "Listening and recording need the microphone. Allow it in Android Settings > Apps > Heart Sounds > Permissions.";
                 pending = false; return;
             }
         }
@@ -117,12 +149,13 @@ public class MainActivity extends Activity {
     private void play(String name) {
         stopPlayback();
         if (RecService.running) return;
+        stopListening();
         final File f = named(name), tmp = new File(getCacheDir(), "play.wav"); final Cfg c = cfg; final double shift = shiftHz;
         playStop = false; playName = name; playPos = 0; playDur = 0; seekTo = -1;
         player = new Thread(() -> {
             AudioTrack tr = null;
             try {
-                busy = true; try { Render.wav(f, tmp, c, shift); } finally { busy = false; }
+                rendering = true; try { Render.wav(f, tmp, c, shift); } finally { rendering = false; }
                 try (RandomAccessFile in = new RandomAccessFile(tmp, "r")) {
                     int rate = Wav.rate(tmp); long total = Wav.samples(tmp);
                     if (rate < 0 || total == 0) throw new IllegalStateException("the recording is empty");
@@ -172,12 +205,40 @@ public class MainActivity extends Activity {
     private interface Job { void run(File tmp) throws Exception; }
     /** Makes an export in a temporary file, then copies it to Download/HeartSounds. */
     private void export(String display, String mime, Job job) {
-        new Thread(() -> {
+        work("Save failed", none -> {
             File tmp = new File(getCacheDir(), "export.tmp");
-            try { busy = true; job.run(tmp); toDownloads(display, mime, tmp); notice = "Saved to Download/HeartSounds: " + display; }
-            catch (Exception e) { notice = "Save failed: " + e.getMessage(); }
-            finally { busy = false; tmp.delete(); }
-        }, "export").start();
+            try { job.run(tmp); toDownloads(display, mime, tmp); notice = "Saved to Download/HeartSounds: " + display; } finally { tmp.delete(); }
+        });
+    }
+
+    private File shareDir() { File d = new File(getCacheDir(), "share"); d.mkdirs(); return d; }
+    private static String base(String name) { return base(name); }
+    /** One recording at a time; the lambda runs off the main thread. */
+    private void work(String what, Job job) {
+        if (busy) { notice = "Still working on the last request."; return; }
+        busy = true;
+        new Thread(() -> { try { job.run(null); } catch (Exception e) { notice = what + ": " + e.getMessage(); } finally { busy = false; } }, "work").start();
+    }
+    /** Makes an MP3 of each recording with the current filter and pitch, then opens the share sheet. One recording with a measured rate gets it in the message. */
+    private void sendMp3(String[] names) {
+        final Cfg c = cfg; final double shift = shiftHz;
+        work("Can't send", tmp -> {
+            File[] old = shareDir().listFiles(); // the receiving app may still be reading a recent one
+            if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 3600_000L) f.delete();
+            ArrayList<Uri> uris = new ArrayList<>();
+            for (String n : names) { File out = new File(shareDir(), base(n) + ".mp3"); Render.mp3(named(n), out, c, shift, base(n)); uris.add(uri("share", out.getName())); }
+            String text = null;
+            if (names.length == 1) { int[] fs = {0}; Analysis a = Analysis.run(Render.plain(named(names[0]), fs), fs[0]); if (a.reliable) text = "My heartbeat: " + Math.round(a.rate) + " beats per minute."; }
+            share(uris, "audio/mpeg", text, names.length == 1 ? "Send heartbeat" : "Send " + names.length + " heartbeats");
+        });
+    }
+    private static Uri uri(String kind, String name) { return new Uri.Builder().scheme("content").authority("pl.heartsounds.files").appendPath(kind).appendPath(name).build(); }
+    private void share(ArrayList<Uri> uris, String type, String text, String title) {
+        Intent i = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (uris.size() == 1) i.putExtra(Intent.EXTRA_STREAM, uris.get(0)); else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        if (text != null) i.putExtra(Intent.EXTRA_TEXT, text);
+        ClipData clip = ClipData.newRawUri("", uris.get(0)); for (int k = 1; k < uris.size(); k++) clip.addItem(new ClipData.Item(uris.get(k))); i.setClipData(clip); // passes the read permission on
+        runOnUiThread(() -> { try { startActivity(Intent.createChooser(i, title)); } catch (Exception e) { notice = "Can't share: " + e.getMessage(); } });
     }
 
     class Bridge {
@@ -186,10 +247,10 @@ public class MainActivity extends Activity {
             String err = RecService.error; RecService.error = null;
             String rn = RecService.notice; RecService.notice = null;
             String msg = err != null ? err : (rn != null ? rn : n);
-            boolean rec = RecService.running;
+            boolean rec = RecService.running, lis = listener != null; long now = System.currentTimeMillis();
             return "{\"rec\":" + rec + ",\"count\":" + RecService.countdown + ",\"secs\":" + (rec ? RecService.samples / (double) RecService.rate : 0) + ",\"limit\":" + RecService.limitSec
-                    + ",\"level\":" + RecService.level + ",\"clip\":" + (System.currentTimeMillis() < RecService.clipUntil) + ",\"quality\":" + jq(rec ? RecService.quality : "")
-                    + ",\"info\":" + jq(RecService.info == null ? "" : RecService.info) + ",\"busy\":" + busy
+                    + ",\"listen\":" + lis + ",\"level\":" + (rec ? RecService.level : listenLevel) + ",\"clip\":" + (now < (rec ? RecService.clipUntil : listenClip)) + ",\"rate\":" + Live.rate + ",\"marks\":[" + Live.marks + "]"
+                    + ",\"info\":" + jq(rec ? RecService.info : lis ? listenInfo : "") + ",\"busy\":" + (busy || rendering)
                     + ",\"play\":" + (playName == null ? "null" : jq(playName)) + ",\"pos\":" + playPos + ",\"dur\":" + playDur
                     + ",\"msg\":" + (msg == null ? "null" : jq(msg)) + "}";
         }
@@ -218,8 +279,19 @@ public class MainActivity extends Activity {
                 requestPermissions(Build.VERSION.SDK_INT >= 33 ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS} : new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM);
             });
         }
+        /** Called by the screen whenever nothing is recorded or played. Asks for the microphone once; after a refusal only REC asks again. */
+        @JavascriptInterface public void listen() {
+            runOnUiThread(() -> {
+                if (!visible || RecService.running || player != null || listener != null || System.currentTimeMillis() < recAsked + 2000) return; // the recording service takes a moment to start
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    if (!asked) { asked = true; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM); }
+                    return;
+                }
+                synchronized (MainActivity.this) { listener = new Listener(); listener.start(); }
+            });
+        }
         @JavascriptInterface public void stopRec() { RecService.running = false; }
-        @JavascriptInterface public boolean unprocessed() { return RecService.unprocessedSupported(MainActivity.this); }
+        @JavascriptInterface public boolean unprocessed() { return Mic.unprocessedSupported(MainActivity.this); }
         @JavascriptInterface public String microphones() {
             StringBuilder s = new StringBuilder("[");
             for (AudioDeviceInfo d : getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_INPUTS)) {
@@ -230,7 +302,9 @@ public class MainActivity extends Activity {
             return s.append(']').toString();
         }
         @JavascriptInterface public void config(int src, int dev, double lo, double hi, double hum, double floor, int dur, double shift) {
-            shiftHz = shift; source = src; device = dev; durSec = dur; cfg = new Cfg(lo, hi, hum, floor);
+            boolean same = src == source && dev == device && lo == cfg.lo && hi == cfg.hi && hum == cfg.hum && Math.abs(floor) == cfg.floor;
+            shiftHz = shift; source = src; device = dev; durSec = dur; cfg = new Cfg(lo, hi, hum, Math.abs(floor), floor < 0); // below zero: beat-locked
+            if (!same) runOnUiThread(MainActivity.this::stopListening); // the screen starts it again with the new settings
         }
         /** Keeps the screen on while recording, so the timed recording can be watched. */
         @JavascriptInterface public void keepOn(boolean on) {
@@ -239,7 +313,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void play(String name) { runOnUiThread(() -> MainActivity.this.play(name)); }
         @JavascriptInterface public void stopPlay() { runOnUiThread(MainActivity.this::stopPlayback); }
         @JavascriptInterface public void seek(double fraction) { seekTo = Math.max(0, Math.min(0.999, fraction)); }
-        @JavascriptInterface public void remove(String name) { if (name.equals(playName)) stopPlay(); named(name).delete(); }
+        /** Names come one per line. Returns how many files could not be deleted. */
+        @JavascriptInterface public int remove(String names) {
+            int left = 0;
+            for (String n : names.split("\n")) { if (n.equals(playName)) { playStop = true; } if (!named(n).delete()) left++; }
+            return left;
+        }
         @JavascriptInterface public boolean rename(String name, String to) {
             String clean = to.trim().replaceAll("[^\\p{L}\\p{N} _.-]", "_");
             if (clean.isEmpty()) return false;
@@ -247,13 +326,12 @@ public class MainActivity extends Activity {
             File dst = named(clean);
             return !dst.exists() && named(name).renameTo(dst);
         }
-        @JavascriptInterface public void share(String name) {
-            runOnUiThread(() -> {
-                Uri u = new Uri.Builder().scheme("content").authority("pl.heartsounds.files").appendPath(new File(name).getName()).build();
-                Intent i = new Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(i, "Share raw recording"));
-            });
+        /** Names come one per line. */
+        @JavascriptInterface public void send(String names) { sendMp3(names.split("\n")); }
+        @JavascriptInterface public void saveMp3(String name) {
+            final Cfg c = cfg; final double shift = shiftHz; export(base(name) + ".mp3", "audio/mpeg", tmp -> Render.mp3(named(name), tmp, c, shift, base(name)));
         }
+        @JavascriptInterface public void shareRaw(String name) { ArrayList<Uri> u = new ArrayList<>(); u.add(uri("raw", new File(name).getName())); share(u, "audio/wav", null, "Share raw recording"); }
         @JavascriptInterface public void saveRaw(String name) {
             new Thread(() -> {
                 try { toDownloads(name, "audio/wav", named(name)); notice = "Saved to Download/HeartSounds: " + name; }
@@ -262,25 +340,21 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void saveFiltered(String name) {
             final Cfg c = cfg; if (c.raw()) { notice = "Choose Heart sounds or Wide first. Raw is saved with SAVE RAW WAV."; return; }
-            export(name.replaceAll("\\.wav$", "") + "_" + c.tag() + ".wav", "audio/wav", tmp -> Render.wav(named(name), tmp, c, 0));
+            export(base(name) + "_" + c.tag() + ".wav", "audio/wav", tmp -> Render.wav(named(name), tmp, c, 0));
         }
         /** Finds the beats in a recording and measures them. The result is read with analysis(). */
         @JavascriptInterface public void analyse(String name) {
             new Thread(() -> {
-                try {
-                    busy = true; int[] fs = {0};
-                    float[] x = Render.signal(named(name), new Cfg(0, 0, 0, 1), fs); // unfiltered, reduced to about 4 kHz; the analysis applies its own filters
-                    analysis = "{\"name\":" + jq(name) + ",\"a\":" + Analysis.run(x, fs[0]).json() + "}";
-                } catch (Exception e) { notice = "Can't analyse: " + e.getMessage(); analysis = "{\"name\":" + jq(name) + ",\"a\":null}"; }
-                finally { busy = false; }
+                try { int[] fs = {0}; float[] x = Render.plain(named(name), fs); analysis = "{\"name\":" + jq(name) + ",\"a\":" + Analysis.run(x, fs[0]).json() + "}"; }
+                catch (Exception e) { notice = "Can't measure: " + e.getMessage(); analysis = "{\"name\":" + jq(name) + ",\"a\":null}"; }
             }, "analyse").start();
         }
         @JavascriptInterface public String analysis() { String a = analysis; analysis = null; return a == null ? "null" : a; }
         @JavascriptInterface public void saveCsv(String name) {
             final Cfg c = cfg; if (c.raw()) { notice = "Choose Heart sounds or Wide first. The CSV holds the filtered signal."; return; }
-            export(name.replaceAll("\\.wav$", "") + "_" + c.tag() + ".csv", "text/csv", tmp -> Render.csv(named(name), tmp, c));
+            export(base(name) + "_" + c.tag() + ".csv", "text/csv", tmp -> Render.csv(named(name), tmp, c));
         }
     }
 
-    @Override protected void onDestroy() { stopPlayback(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { stopListening(); stopPlayback(); web.destroy(); super.onDestroy(); }
 }

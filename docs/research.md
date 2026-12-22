@@ -15,7 +15,7 @@ Checked on 2026-11-11. Repository details come from the GitHub search API (licen
 | [rahultripathi17/digital-stethoscope-android](https://github.com/rahultripathi17/digital-stethoscope-android) | none stated | Java | 2026-08 | Android companion app for an external stethoscope |
 | [alisalevin/BluetoothApp](https://github.com/alisalevin/BluetoothApp) | MIT | Java | 2018-10 | Android app for a Bluetooth stethoscope |
 
-Findings: no Android project was found that records heart sounds through the phone's own microphone with reusable, licensed DSP code. The Android projects found are companions to external stethoscopes. The well-known segmentation code has no licence stated, so it can be read for the method but not copied. Nothing from these repositories is used in this app; the only dependency is the Android platform.
+Findings: no Android project was found that records heart sounds through the phone's own microphone with reusable, licensed DSP code. The Android projects found are companions to external stethoscopes. The well-known segmentation code has no licence stated, so it can be read for the method but not copied. Nothing from these repositories is used in this app.
 
 ## Datasets for later benchmarking
 
@@ -44,4 +44,4 @@ No standard or widely used codec exists for heart sounds. Published work is rese
 - Chien et al., 2020, "Phonocardiography Signals Compression with Deep Convolutional Autoencoder" ([Applied Sciences 10(17):5842](https://www.mdpi.com/2076-3417/10/17/5842)).
 - Wavelet transform coding of heart sounds, several papers.
 
-Only search-result summaries of these were read, not the full papers. The practical route for this app is in PLAN.md, next step 3.
+Only search-result summaries of these were read, not the full papers. The app sends MP3 instead (0.3.0): it plays everywhere, and at 32 kbit/s the coding error is 70 dB below the sound.

@@ -1,5 +1,7 @@
 # Plan: heart sound report
 
+> Superseded by 0.3.0, which shows measurements and graphs in the app and dropped the murmur flag. Kept for its ideas; not scheduled.
+
 Written 2026-11-12 for a new session. Starting point: Heart Sounds 0.2.1 on `main`.
 
 ## Goal

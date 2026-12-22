@@ -1,54 +1,63 @@
 # Validation
 
-Last updated: 2026-11-11
+Last updated: 2026-12-22, version 0.3.0
 
 ## What was tested
 
-The beat finder and the murmur-like-sound flag (`Analysis.java`, `Screen.java`) were run on the CirCor DigiScope dataset, version 1.0.3, from PhysioNet (Open Data Commons Attribution License v1.0). No dataset file is in this repo.
+The heartbeat detector (`Analysis.java`) on the CirCor DigiScope dataset, version 1.0.3, from PhysioNet (Open Data Commons Attribution License v1.0): 1,757 recordings from 509 patients, with heart sounds annotated. These are stethoscope recordings at 4 kHz, mostly of children. No dataset file is in this repo.
 
-- Recordings: 1,749, from all 179 patients labelled "murmur present" and 330 randomly chosen patients labelled "murmur absent". Patients labelled "unknown" were left out.
-- These are stethoscope recordings at 4 kHz, mostly of children. They are not phone recordings and not adults.
-- Patients were split at random into two halves. The flag limit was chosen on one half and the results below are from the other half, which the limit never saw.
-- A recording counts as "murmur" when its patient has a systolic murmur and the recording was made at a spot where the murmur was audible according to the dataset. Recordings from murmur patients at other spots were left out. Only 5 patients have a diastolic murmur, too few to test, so the app has no flag for sound after the second heart sound.
+Because the app listens through a phone, each recording was also tested "through a phone": bass cut at 60 Hz, room-like noise that swells and fades, as strong as the heart sounds (0 dB, 40–200 Hz), and a knock about every 6 seconds. Noise alone, without a heart, shows how often the detector is fooled. The phone version is a simulation, not a phone.
 
-Reproduce: download the recordings, then `java -cp out/test pl.heartsounds.Eval <folder>` after `bash tests/run.sh` and compiling `tests/Eval.java`.
+The weights of the "is this a heartbeat" rule were fitted on patients with even numbers. The results below are from the 869 recordings of patients with odd numbers. The other constants were chosen while looking at all recordings.
 
-## Beat finding (all 1,749 recordings)
+## Results
 
-| Measure | Result |
-|---|---|
-| Recordings where beats were found reliably | 90% |
-| Heart rate against the dataset's annotation, reliable recordings: median error | 1.4 per minute |
-| Within 5 per minute | 89% |
-| Within 10% | 97% |
-| Recordings with at least 80% of first-sound marks on an annotated first sound | 78% |
-| Recordings with first and second sound swapped | 9% |
+| 869 recordings | 0.2.1 | 0.3.0 |
+|---|---|---|
+| Clean: heartbeat found and rate within 5 per minute | 80% | 84% |
+| Clean: rate shown but wrong by more than 10% | 4% | 3% |
+| Clean: first heart sound marked in the right place | 70% | 78% |
+| Clean: first and second sound swapped | 10% | 9% |
+| Through a phone: found and rate within 5 | 44% * | 52% |
+| Through a phone: rate shown but wrong by more than 10% | 8% * | 1% |
+| Noise only: shows a rate | 13% | 0% |
 
-A swap does not change the heart rate, but it makes the flag look in the wrong gap, so a murmur is missed.
+\* 0.2.1 crashed on some noisy recordings, which stopped that run after 738 of 869. The crash is fixed.
 
-## The flag
+Live detector, which hears 10 seconds at a time (0.3.0 only): clean 77% found and right, 3% wrong; through a phone 34% found and right, 1% wrong. Over all 3,514 noise-only runs, long and short, 2 showed a rate.
 
-Rule: flag when the sound between the first and second heart sound (150–600 Hz) is at least 3 dB above the gap after the second heart sound, as the middle value over all beats. The 3 dB limit was the setting on the tuning half with the most murmurs found while wrongly flagging at most 10% of recordings without one.
+## Beat-locked filter
 
-Held-out half, 829 recordings from 261 patients, every recording counted:
+Signal-to-noise ratio in the 20–200 Hz band against the clean recording, for recordings where beats were found (every third recording of a quarter of the set, middle value):
 
-| Dataset label | Recordings | Flagged | Not flagged | Cannot tell |
+| Noise | Recordings | Band-pass only | Medium noise reduction | Beat-locked |
 |---|---|---|---|---|
-| Murmur at this spot | 237 | 139 (59%) | 75 (32%) | 23 (10%) |
-| No murmur | 592 | 22 (4%) | 492 (83%) | 78 (13%) |
+| 12 dB | 123 | 2.3 dB | 1.7 dB | 3.3 dB |
+| 6 dB | 115 | 0.7 dB | 0.3 dB | 2.3 dB |
+| 0 dB | 86 | -2.7 dB | -3.2 dB | 0.5 dB |
 
-Among recordings where the beats were found: 65% of murmurs flagged (139 of 214), 96% of non-murmurs not flagged (492 of 514). Of the flagged recordings, 86% had a murmur; in this test set 29% of recordings had one, far more than among people in general, so in ordinary use a much smaller share of flags will be real.
+The knocks are included, which is why the ratios are lower than the noise level suggests. The ordinary noise reduction helps against steady hiss (see `tests/run.sh`) but not against noise that comes and goes.
 
-By loudness grade, murmurs flagged: grade I 42% (of 80), grade II 66% (of 74), grade III 93% (of 60).
+## Not tested
 
-## What this does not show
+- Real phone recordings with a reference, and adults. One 30-second phone recording of an adult was measured with 0.2.1 only.
+- "Unusual" beats, and the accuracy of single beat times. Beat times have a step of 5 ms, so a change from beat to beat of a few ms is at the limit.
+- Hearts with an irregular rhythm.
 
-- Nothing about phones. A phone microphone has less bass, more noise and no chest piece. The one phone recording available (30 s, one adult) gave 81 beats per minute, 34 beats, and no flag; there is no reference to compare it with.
-- Nothing about adults.
-- Nothing about any disease. The dataset labels are "murmur heard", and many murmurs in children are harmless. The app does not name a disease and has no basis to.
-- Nothing about murmurs after the second heart sound, extra heart sounds or rhythm disorders.
-- The "unusual beat" marks were not validated at all. They compare each beat with the recording's own typical beat and mostly catch knocks and movement.
+## Reproduce
 
-## Before trusting the flag on a phone
+Download the recordings (`training_data`, wav and tsv) into a folder, then:
 
-Record the same people with the phone and with an electronic stethoscope, with a clinician's finding as the reference, and repeat this table for the phone recordings.
+```
+bash tests/run.sh
+C=out/test:app/libs/jump3r-1.0.5.jar
+java -cp $C pl.heartsounds.Eval <folder> clean > clean.csv        # or 0 for the phone at 0 dB, none for noise only
+java -cp $C pl.heartsounds.Eval <folder> clean 10 > live.csv      # 10 seconds, as the live detector hears it
+python3 tests/score.py --odd clean.csv
+```
+
+The patients are all with a murmur and 330 chosen at random from those without. Another choice of 330 changes the numbers slightly.
+
+## Removed in 0.3.0
+
+The murmur-like-sound flag. Its evaluation is in the git history of this file.

@@ -62,16 +62,37 @@ final class Render {
         return y;
     }
 
+    /** The signal without any filter, at about 4 kHz. This is what the analysis measures. */
+    static float[] plain(File raw, int[] fsOut) throws IOException { return signal(raw, new Cfg(0, 0, 0, 1), fsOut); }
+
+    /**
+     * The sound to listen to, at 16-bit scale: filtered, noise reduced, raised in pitch when asked (not in Raw mode) and brought to a comfortable level.
+     * With beat-locked noise reduction and no reliable beats, the ordinary noise reduction is used.
+     */
+    static float[] sound(File raw, Cfg c, double shiftHz, int[] fs, double[] gainOut) throws IOException {
+        float[] x = null;
+        if (c.beat && !c.raw()) { Analysis a = Analysis.run(plain(raw, fs), fs[0]); if (a.reliable) x = BeatFilter.run(signal(raw, new Cfg(c.lo, c.hi, c.hum, 1), fs), fs[0], a.s1, 0.1); }
+        if (x == null) x = signal(raw, c, fs);
+        if (shiftHz > 0 && !c.raw()) x = shiftUp(x, fs[0], shiftHz);
+        double g = gain(x, fs[0]); Limiter lim = new Limiter(CEILING, 32, fs[0]); for (int i = 0; i < x.length; i++) x[i] = (float) lim.process(x[i] * g);
+        gainOut[0] = g; return x;
+    }
+
+    /** Writes the sound to listen to as a small MP3. */
+    static void mp3(File raw, File out, Cfg c, double shiftHz, String title) throws IOException {
+        int[] fs = {0}; float[] x = sound(raw, c, shiftHz, fs, new double[1]);
+        try (OutputStream o = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) { Mp3.write(x, fs[0], title, o); }
+    }
+
     /** Writes a WAV for listening: filtered at about 4 kHz, or in Raw mode the original rate, raised to a comfortable level. shiftHz above 0 raises the pitch (not in Raw mode). Returns the gain used. */
     static double wav(File raw, File out, Cfg c, double shiftHz) throws IOException {
         if (!c.raw()) {
-            int[] fs = {0}; float[] x = signal(raw, c, fs); if (shiftHz > 0) x = shiftUp(x, fs[0], shiftHz); double g = gain(x, fs[0]);
-            Limiter lim = new Limiter(CEILING, 32, fs[0]);
+            int[] fs = {0}; double[] g = {0}; float[] x = sound(raw, c, shiftHz, fs, g);
             try (OutputStream o = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
                 o.write(Wav.header(fs[0], x.length * 2L));
-                for (float v : x) { int s = (int) Math.round(lim.process(v * g)); o.write(s & 255); o.write((s >> 8) & 255); }
+                for (float v : x) { int s = Math.round(v); o.write(s & 255); o.write((s >> 8) & 255); }
             }
-            return g;
+            return g[0];
         }
         int[] hist = new int[32769]; long[] n = {0};
         int rate = read(raw, v -> { hist[Math.min(32768, Math.abs((int) v))]++; n[0]++; });

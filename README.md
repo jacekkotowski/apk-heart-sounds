@@ -1,36 +1,57 @@
 # Heart Sounds
 
-Offline Android recorder for heart sounds picked up by the phone's own microphone pressed against the chest. It records the raw signal, filters it to the heart-sound band, reduces steady noise and draws the result as a smooth trace or a waveform. It started inside the Codec2 Recorder project and reuses that app's screen style, hand build (no Gradle) and filter approach, but shares no code with it.
+**Send your loved ones a heartbeat.** Press your phone to your chest, watch your heart appear on the screen, record it, and send it as a small MP3 that plays on any phone.
 
-Experimental. Not a medical device and not an ECG: the graph shows sound loudness, not the heart's electrical activity. It cannot diagnose or rule out heart disease.
-
-Current version: 0.2.1. Roadmap and test status in [PLAN.md](PLAN.md), background in [docs/research.md](docs/research.md), test results for the analysis in [docs/validation.md](docs/validation.md).
+An offline Android app that turns the phone's own microphone into a heart recorder and heartbeat detector. No stethoscope, no account, no internet permission, no ads.
 
 ## What it does
 
-- Records 16-bit mono at 48 kHz (44.1 kHz as fallback) to a WAV file. The saved file is always the raw microphone signal.
-- Asks Android for the unprocessed audio source and the bottom microphone, falls back when the phone lacks them, and shows what it actually got while recording.
-- 3-second countdown, a buzz at the start and a double buzz at the end, fixed length of 15, 30 or 60 s or until STOP (5 min at most). Continues with the screen off.
-- Filters: Heart sounds (20–200 Hz), Wide (20–600 Hz), Raw. Optional 50/60 Hz hum filter. Noise reduction: off, gentle, medium, strong.
-- Graph of the last 6 seconds: smooth trace on an ECG-paper-style grid, or waveform.
-- Play, seek, rename, delete, share. Save raw WAV, filtered WAV, and graph CSV (time, filtered signal, smooth trace) to Download/HeartSounds.
-- ANALYSE on a recording: finds the beats and shows a typical beat (all beats lined up and averaged), heart rate, the gap between the two heart sounds, a beat-by-beat strip with unusual beats marked, and an experimental flag for a murmur-like sound between the two heart sounds. When beats are not found reliably it says so and gives no number.
-- Playback pitch: true, or raised by 250 Hz so the beats can be heard on the phone speaker. Exports always keep the true pitch.
-- No internet permission.
+- **Listens before you record.** Open the app and it draws what the microphone hears. When it finds a heartbeat, the heart lights up with your rate and marks both heart sounds, so you know you have the right spot before you press REC.
+- **Sends a heartbeat.** One button makes an MP3 (about 120 kB for 30 seconds, 24 times smaller than the recording) and opens the share sheet with your rate in the message. The pitch is raised so the beat can be heard on a phone speaker; switch to true pitch for headphones.
+- **Measures it.** Every recording gets its rate, slowest and fastest beat, change from beat to beat, the time between the two heart sounds and between beats, main pitch, and how far the beats stand above the quiet.
+- **Shows it.** The whole recording with both sounds marked (tap to play from there), every beat stacked as a heat map where your rhythm bends the lines, your typical beat, and your rate over time.
+- **Filters it.** The beat-locked filter learns what your heartbeat looks like and lowers everything that does not repeat with it: hiss, background sound, knocks.
+- **Handles many at once.** Mark recordings, then send or delete them together.
 
-## Signal path
+Everything stays on the phone until you share it.
 
-`microphone 48 kHz → low-pass and reduce to 4 kHz → 4th-order Butterworth band-pass → optional hum notch → noise reduction → graph, playback, exports`
+Current version: 0.3.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
 
-- No automatic level, gate or compressor while recording, so beats keep their relative size. Playback and the filtered WAV use one gain for the whole recording plus a look-ahead limiter.
-- Noise reduction treats the quietest level in each frequency bin over the last 3 seconds as noise and lowers each bin towards it. It removes steady noise. It does not remove speech, rubbing or knocks, and a sound that never pauses would be treated as noise.
-- Smooth trace: size of the filtered signal, low-passed at 15 Hz.
+## How to get a good recording
+
+1. Quiet room, bare skin, phone case off if it covers the microphone.
+2. Press the phone's bottom edge just left of the breastbone, between the ribs.
+3. Move it slowly until the heart lights up. It needs 6 to 10 seconds in one place.
+4. Press REC, hold still. One buzz marks the start, a double buzz the end. It keeps recording with the screen off.
+
+## Settings
+
+| Setting | Choices |
+|---|---|
+| Graph | Smooth trace (loudness) or waveform |
+| Filter | Heart 20–200 Hz, Wide 20–600 Hz, Raw |
+| Length | 15, 30, 60 s, or until STOP (5 minutes at most) |
+| Pitch, played and sent | Raised by 250 Hz, or true |
+| Noise reduction | Beat-locked, strong, medium, gentle, off |
+| Mains hum filter | Off, 50 Hz, 60 Hz |
+| Audio source, microphone | Unprocessed and bottom microphone when the phone has them |
+
+MORE on a recording: save MP3, raw WAV, filtered WAV or graph CSV to Download/HeartSounds, share the raw WAV, rename, delete.
+
+## How it works
+
+`microphone 48 kHz → low-pass and reduce to 4 kHz → band-pass → optional hum notch → noise reduction → graph, playback, MP3`
+
+- The saved recording is always the raw 16-bit microphone signal: no automatic level, no gate, no noise reduction. Filters apply to the graph, playback and exports.
+- **Detector** (`Analysis.java`): loudness curves in four bands, each weighted by how clearly it repeats; beat length from how well the sum matches itself when shifted; the best path of beats through the recording; then a second pass with the learned shape of one beat. A rate is shown only when the beats look enough alike. While listening, the same code runs once a second on the last 10 seconds.
+- **Beat-locked filter** (`BeatFilter.java`): lays all beats on top of each other and takes the middle value for each moment and frequency. What repeats is kept, a level that never changes is lowered, and anything far louder than usual at that moment is pulled down. It makes beats look more alike, so measurements never use it. When no reliable beats are found, and on the live graph, a filter that only knows steady noise is used.
+- **MP3** (`Mp3.java`): mono, 16 kHz, 32 kbit/s, made by [jump3r](https://central.sonatype.com/artifact/de.sciss/jump3r), LAME in Java. LAME's hearing threshold is switched off because it discards the lowest notes first.
 
 ## Build
 
-Needs: Android SDK build-tools 36.0.0 and platforms;android-36, JDK 17 or newer, zip. No NDK and no Gradle. Tested on Linux only.
+Needs Android SDK build-tools 36.0.0 and platforms;android-36, JDK 17 or newer, zip. No NDK and no Gradle. Tested on Linux only.
 
-Copy `heartsounds.keystore` and `signing.env` from the `apk-heart-sounds` folder of the private `apk-signing-keys` repository into the project folder. Neither file is in git here. Builds up to 0.2 were signed with temporary keys, so uninstall them before installing 0.2.1 or later; from 0.2.1 on, new versions install over old ones.
+Copy `heartsounds.keystore` and `signing.env` from the `apk-heart-sounds` folder of the private `apk-signing-keys` repository into the project folder. Neither file is in git here. From 0.2.1 on, new versions install over old ones.
 
 ```
 export ANDROID_SDK_ROOT=...
@@ -39,32 +60,16 @@ bash build.sh        # writes HeartSounds.apk and prints its SHA-256
 
 ## Tests
 
-- `bash tests/run.sh`: filter frequency response, alias rejection, noise reduction on synthetic beats, level setting, WAV and CSV files. Needs only a JDK.
-- `node tests/ui.js [folder]`: loads the screen in a headless browser with a stand-in for the Android side and saves screenshots. Needs Playwright for Node.
+- `bash tests/run.sh`: filters, detector, live detector, beat-locked filter, MP3 and files, on synthetic beats. Needs only a JDK.
+- `node tests/ui.js [folder]`: runs the screen in a headless browser with a stand-in for the Android side and saves screenshots. Needs Playwright for Node.
+- `tests/Eval.java` and `tests/score.py`: the detector on real recordings, see [docs/validation.md](docs/validation.md).
 
 ## Known limits
 
-- Version 0.1 recorded real heart sounds on the owner's phone. Everything added in 0.2 has not been run on a phone. See PLAN.md.
-- Many phone microphones roll off below about 100 Hz, and some phones process the sound even on the unprocessed source. Whether the 20–200 Hz band is usable depends on the phone.
-- Android does not always say which microphone is in use; the bottom one is requested only when the phone names it.
-- Phone speakers can't reproduce these frequencies. Use headphones.
-- Signal quality compares loud and quiet moments. It does not check that the sound is a heart.
-- The murmur-like-sound flag was tested only on stethoscope recordings of children, where it found 59% of murmurs and wrongly flagged 4% of recordings without one. It has not been tested on phone recordings or adults. It cannot name or rule out a disease.
-- Beat finding assumes the gap from the first to the second heart sound is the shorter one. At high heart rates that can fail and the two sounds get swapped.
-- Unusual-beat marks are not validated; they mostly show knocks and movement.
-
-## Check on the phone
-
-1. Install, open, press REC: Android asks for the microphone only now.
-2. Countdown, one buzz, 30 s recording, double buzz, recording appears in the list.
-3. The line under the clock names the sample rate, audio source and microphone.
-4. Bottom edge just left of the breastbone, between the ribs: does the smooth trace show two humps per beat? Try Heart sounds, Wide and Raw.
-5. PLAY with headphones in each filter. SAVE RAW WAV, SAVE FILTERED WAV and SAVE GRAPH CSV appear in Download/HeartSounds.
-6. Record with the screen switched off after pressing REC.
-7. ANALYSE: typical beat with S1 and S2, a heart rate, and the flag line. Compare the rate with a pulse count.
-8. AUDIO > Playback pitch > Raised 250 Hz, then PLAY on the phone speaker.
-9. Flight mode: everything still works.
+- Many phone microphones are weak below about 100 Hz, and some phones process the sound even on the unprocessed source. How well it works depends on the phone.
+- When both gaps between the heart sounds are about equally long, as in a fast heartbeat, the first and second sound can be swapped. The rate stays right.
+- "Unusual" beats differ from the recording's own typical beat, mostly because of a knock or movement.
 
 ## Licences
 
-The look-ahead limiter and screen style come from Codec2 Recorder, which builds on Codec2Recorder by tschudin (MIT). No third-party code is included. Test data from CirCor DigiScope (Open Data Commons Attribution License v1.0) is not in this repo.
+The app uses [jump3r 1.0.5](app/libs/) unmodified under the LGPL 2.1 or later ([text](app/libs/LGPL-2.1.txt), [source](https://git.iem.at/sciss/jump3r)). To use another version, replace the jar and build again. The look-ahead limiter and screen style come from Codec2 Recorder, which builds on Codec2Recorder by tschudin (MIT). Test data from CirCor DigiScope (Open Data Commons Attribution License v1.0) is not in this repo.

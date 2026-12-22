@@ -7,8 +7,8 @@ package pl.heartsounds;
 final class HeartChain {
     final int D; final double fs;
     private final Biquad[] aa, hp, lp, notch; private final Biquad dc; private final PcgDenoiser den; private int phase;
-    /** Latest output sample, and the same sample before noise reduction. */
-    double out, pre;
+    /** Latest output sample, and the microphone signal at the same rate before any filter. */
+    double out, plain;
 
     HeartChain(int inRate, Cfg c) {
         D = divisor(inRate); fs = inRate / (double) D;
@@ -27,10 +27,10 @@ final class HeartChain {
     boolean put(double x) {
         double y = Biquad.run(aa, x);
         if (++phase < D) return false;
-        phase = 0;
-        if (dc != null) { pre = out = dc.process(y); return true; }
+        phase = 0; plain = y;
+        if (dc != null) { out = dc.process(y); return true; }
         y = Biquad.run(notch, Biquad.run(lp, Biquad.run(hp, y)));
-        pre = y; out = den != null ? den.put(y) : y;
+        out = den != null ? den.put(y) : y;
         return true;
     }
 }

@@ -32,9 +32,9 @@ public class DspTest {
             x[i] += amp * e * (0.7 * Math.sin(2 * Math.PI * f1 * t) + 0.3 * Math.sin(2 * Math.PI * f2 * t));
         }
     }
-    static double[] run(int rate, Cfg c, double[] x, boolean pre) {
+    static double[] run(int rate, Cfg c, double[] x) {
         HeartChain ch = new HeartChain(rate, c); double[] o = new double[x.length / ch.D + 1]; int n = 0;
-        for (double v : x) if (ch.put(v)) o[n++] = pre ? ch.pre : ch.out;
+        for (double v : x) if (ch.put(v)) o[n++] = ch.out;
         return java.util.Arrays.copyOf(o, n);
     }
     static void writeWav(File f, int rate, double[] x) throws Exception {
@@ -69,7 +69,7 @@ public class DspTest {
         System.out.println("== Noise reduction on synthetic beats (72 per minute, 48 kHz, 30 s)");
         int rate = 48000; double secs = 30; Random R = new Random(7);
         double[] clean = beats(rate, secs, 72, 300);
-        double[] ref = run(rate, heart, clean, false);
+        double[] ref = run(rate, heart, clean);
         System.out.println("   noise        strength  in-band SNR before -> after   quiet-gap noise   beat size kept");
         boolean allOk = true, lightOk = false;
         for (String kind : new String[]{"light hiss", "white hiss", "hiss + drift + 1 kHz tone", "pink-like"}) {
@@ -82,9 +82,9 @@ public class DspTest {
                 else { lp = 0.995 * lp + 0.005 * g * 1500; v = lp; }
                 noisy[i] += v;
             }
-            double[] bp = run(rate, heart, noisy, false);
+            double[] bp = run(rate, heart, noisy);
             for (double floor : new double[]{0.4, 0.2, 0.1}) {
-                double[] dn = run(rate, new Cfg(20, 200, 0, floor), noisy, false);
+                double[] dn = run(rate, new Cfg(20, 200, 0, floor), noisy);
                 int d = PcgDenoiser.N, from = 4000 * 4; // skip the first seconds while the noise estimate forms
                 double sp = 0, e0 = 0, e1 = 0, q0 = 0, q1 = 0, pkRef = 0, num = 0, den = 0;
                 for (double r : ref) pkRef = Math.max(pkRef, Math.abs(r));
@@ -101,9 +101,9 @@ public class DspTest {
         }
         check("medium strength, light noise: SNR up by more than 2 dB, quiet gaps down by more than 8 dB, beats keep over 90% of their size", lightOk);
         check("medium strength, noise as loud as the beats: SNR up by more than 4 dB, quiet gaps down by more than 8 dB, beats keep over 60%", allOk);
-        double[] silent = run(rate, new Cfg(20, 200, 0, 0.2), new double[rate * 3], false); double mx = 0; for (double v : silent) mx = Math.max(mx, Math.abs(v));
+        double[] silent = run(rate, new Cfg(20, 200, 0, 0.2), new double[rate * 3]); double mx = 0; for (double v : silent) mx = Math.max(mx, Math.abs(v));
         check("silence in gives silence out", mx == 0);
-        double[] pass = run(rate, new Cfg(20, 200, 0, 0.9999), clean, false); double err = 0, pw = 0;
+        double[] pass = run(rate, new Cfg(20, 200, 0, 0.9999), clean); double err = 0, pw = 0;
         for (int i = 8000; i + PcgDenoiser.N < ref.length; i++) { err += Math.pow(pass[i + PcgDenoiser.N] - ref[i], 2); pw += ref[i] * ref[i]; }
         System.out.printf("   clean signal through noise reduction: error %.1f dB below the signal%n", -10 * Math.log10(err / pw));
         check("a clean signal passes noise reduction almost unchanged (error below -25 dB)", 10 * Math.log10(err / pw) < -25);
@@ -136,27 +136,47 @@ public class DspTest {
         int expect = 0; for (double tb = 0.4; tb < secs - 0.6; tb += 60 / 72.0) expect += 2;
         System.out.printf("   humps in the smooth trace: %d, heart sounds in the signal: %d%n", humps, expect);
         check("smooth trace has exactly one hump per heart sound", humps == expect);
-        System.out.println("== Beat analysis and murmur-like-sound flag (synthetic)");
-        double[] c4 = beats(4000, 30, 72, 300); float[] plain = new float[c4.length], murm = new float[c4.length], noiseOnly = new float[c4.length], knock = new float[c4.length];
-        for (int i = 0; i < c4.length; i++) { plain[i] = (float) (c4[i] + 6 * R.nextGaussian()); noiseOnly[i] = (float) (40 * R.nextGaussian()); knock[i] = plain[i]; murm[i] = plain[i]; }
+        System.out.println("== Beat analysis (synthetic)");
+        double[] c4 = beats(4000, 30, 72, 300); int L = c4.length; float[] plain = new float[L], noiseOnly = new float[L], knock = new float[L], loud = new float[L];
+        for (int i = 0; i < L; i++) { plain[i] = (float) (c4[i] + 6 * R.nextGaussian()); noiseOnly[i] = (float) (40 * R.nextGaussian()); knock[i] = plain[i]; loud[i] = (float) (c4[i] + 300 * R.nextGaussian()); }
         for (int i = 4000 * 9; i < 4000 * 9 + 60; i++) knock[i] += 15000;
-        for (double tb = 0.4; tb < 29.4; tb += 60 / 72.0) for (int i = (int) ((tb + 0.08) * 4000); i < (tb + 0.23) * 4000; i++) murm[i] += 25 * R.nextGaussian() * Math.sin(2 * Math.PI * 300 * i / 4000.0); // hiss between S1 and S2
-        Analysis an = Analysis.run(plain, 4000), am = Analysis.run(murm, 4000), ao = Analysis.run(noiseOnly, 4000), ak = Analysis.run(knock, 4000);
-        System.out.printf("   plain beats: reliable %b, rate %.1f, S1-S2 %.3f s, beats %d, between-sounds %.1f dB, flag %d%n", an.reliable, an.rate, an.s1s2, an.beats, an.sysDb, Screen.flag(an));
-        System.out.printf("   with hiss between S1 and S2: rate %.1f, between-sounds %.1f dB, flag %d%n", am.rate, am.sysDb, Screen.flag(am));
-        System.out.printf("   noise only: reliable %b (%s), flag %d;  with a knock: rate %.1f, flag %d%n", ao.reliable, ao.why, Screen.flag(ao), ak.rate, Screen.flag(ak));
+        Analysis an = Analysis.run(plain, 4000), ao = Analysis.run(noiseOnly, 4000), ak = Analysis.run(knock, 4000), al = Analysis.run(loud, 4000);
+        System.out.printf("   plain beats: reliable %b, rate %.1f (%.0f-%.0f), S1-S2 %.3f s, change %.0f ms, beats %d, main pitch %.0f Hz, %.0f dB above quiet%n", an.reliable, an.rate, an.slow, an.fast, an.s1s2, 1000 * an.change, an.beats, an.pitch, an.above);
+        System.out.printf("   noise only: reliable %b (%s);  with a knock: rate %.1f;  in loud noise: reliable %b, rate %.1f%n", ao.reliable, ao.why, ak.rate, al.reliable, al.rate);
         check("72 beats per minute is measured within 1, S1-S2 gap within 20 ms", an.reliable && Math.abs(an.rate - 72) < 1 && Math.abs(an.s1s2 - 0.30) < 0.02);
-        check("plain beats are not flagged", Screen.flag(an) == 0);
-        check("hiss between S1 and S2 is flagged, rate unchanged", Screen.flag(am) == 1 && Math.abs(am.rate - 72) < 1);
-        check("noise without beats gives no rate and no flag", !ao.reliable && Screen.flag(ao) == -1);
-        check("a knock on the phone changes neither rate nor flag", ak.reliable && Math.abs(ak.rate - 72) < 1 && Screen.flag(ak) == 0);
-        check("typical beat has its highest point at S1", an.avg.length > 100 && Math.abs(argmaxF(an.avg) * Analysis.STEP - an.avgPre) < 0.03);
-        check("result converts to JSON with the flag", an.json().contains("\"flag\":0") && an.json().startsWith("{\"reliable\":true"));
+        check("steady beats: slowest and fastest within 2 of 72, change under 11 ms, main pitch near 45 Hz", an.slow > 70 && an.fast < 74 && an.change < 0.011 && Math.abs(an.pitch - 45) < 8);
+        check("noise without beats gives no rate", !ao.reliable);
+        check("a knock on the phone does not change the rate", ak.reliable && Math.abs(ak.rate - 72) < 1);
+        check("beats in noise twelve times stronger than in the plain test still give the rate", al.reliable && Math.abs(al.rate - 72) < 2);
+        check("typical beat is as loud at S1 as at its highest point (which may be the next S1)", an.avg.length > 100 && an.avg[(int) Math.round(an.avgPre / Analysis.STEP)] > 0.97 * an.avg[argmaxF(an.avg)]);
+        check("result converts to JSON with 100 trace points per second", an.json().startsWith("{\"reliable\":true") && Math.abs(an.trace.length - 2970) < 5);
+        boolean crash = false; int found = 0;
+        for (int t = 0; t < 300; t++) { float[] v = new float[4000 * (6 + t % 9)]; for (int i = 0; i < v.length; i++) v[i] = (float) (R.nextGaussian() * (t % 3 == 0 ? 1 + 5 * Math.pow(Math.sin(i / 900.0 + t), 8) : 1)); try { if (Analysis.run(v, 4000).reliable && t % 3 != 0) found++; } catch (RuntimeException e) { crash = true; } }
+        System.out.printf("   200 short stretches of steady noise: %d taken for a heartbeat%n", found);
+        check("short noisy recordings never crash the analysis and at most 2 of 200 pass for a heartbeat", !crash && found <= 2);
         int oddPlain = 0, oddKnock = 0; boolean knockAt9 = false;
         for (int o : an.beatOdd) if (o != 0) oddPlain++;
         for (int i = 0; i < ak.beatOdd.length; i++) if (ak.beatOdd[i] != 0) { oddKnock++; if (ak.beatOdd[i] == 2 && Math.abs(ak.beatT[i] - 9) < 1) knockAt9 = true; }
         System.out.printf("   unusual beats: plain %d of %d, with knock %d of %d%n", oddPlain, an.beatOdd.length, oddKnock, ak.beatOdd.length);
         check("plain beats have no unusual beat; the knock is marked as a knock and nothing else is", oddPlain == 0 && knockAt9 && oddKnock <= 2);
+        System.out.println("== Beat-locked noise reduction");
+        float[] noisyBeats = new float[L]; for (int i = 0; i < L; i++) noisyBeats[i] = (float) (c4[i] + 60 * R.nextGaussian()); for (int i = 0; i < 240; i++) noisyBeats[4000 * 12 + i] += 3000 * Math.sin(2 * Math.PI * 110 * i / 4000.0);
+        Analysis ab = Analysis.run(noisyBeats, 4000); float[] fb = BeatFilter.run(noisyBeats, 4000, ab.s1, 0.1); double e0 = 0, e1 = 0, kn = 0, bp = 0, bq = 0;
+        for (int i = 8000; i < L - 8000; i++) { boolean k = Math.abs(i - 48120) < 400; if (k) kn = Math.max(kn, Math.abs(fb[i])); else { e0 += Math.pow(noisyBeats[i] - c4[i], 2); e1 += Math.pow(fb[i] - c4[i], 2); bp += fb[i] * c4[i]; bq += c4[i] * c4[i]; } }
+        System.out.printf("   noise %.1f dB lower, beats keep %.0f%%, a knock of 3000 comes out at %.0f%n", 10 * Math.log10(e0 / e1), 100 * bp / bq, kn);
+        check("beat-locked: noise down by more than 8 dB, beats keep over 85%, a knock is cut to under a third", e0 / e1 > 6.3 && bp / bq > 0.85 && kn < 1000);
+        System.out.println("== MP3");
+        float[] tone1 = new float[4000 * 10]; for (int i = 0; i < tone1.length; i++) tone1[i] = (float) c4[i] * 40;
+        java.io.ByteArrayOutputStream mo = new java.io.ByteArrayOutputStream(); Mp3.write(tone1, 4000, "Test", mo); byte[] mb = mo.toByteArray();
+        int at = mb[0] == 'I' ? 10 + (mb[6] << 21 | mb[7] << 14 | mb[8] << 7 | mb[9]) : 0;
+        System.out.printf("   10 s: %d bytes, %.0f times smaller than the raw recording%n", mb.length, 960000.0 / mb.length);
+        check("10 s make 38 to 44 kB of MPEG-2 Layer III", mb.length > 38000 && mb.length < 44000 && (mb[at] & 255) == 255 && (mb[at + 1] & 0xFE) == 0xF2);
+        float[] uq = Mp3.upsample(tone1, 4); double du = 0; for (int i = 100; i < tone1.length - 100; i++) du = Math.max(du, Math.abs(uq[4 * i] - tone1[i])); check("raising the sample rate keeps the original samples", du < 1);
+        System.out.println("== Live detector");
+        Live lv = new Live(48000, new Cfg(20, 200, 0, 0.2)); for (int i = 0; i < 48000 * 12; i++) lv.put((short) (clean[i] / 4 + 10 * R.nextGaussian())); lv.detect();
+        System.out.printf("   12 s of quiet beats: rate %.1f, marks %s%n", Live.rate, Live.marks);
+        check("the live detector finds 72 per minute in the last 10 seconds and marks beats inside them", Math.abs(Live.rate - 72) < 1.5 && Live.marks.matches("\\[\\d+(,\\d+){6,}\\],\\[\\d+(,\\d+){6,}\\]"));
+        lv.stop(); check("stopping clears the live rate", Live.rate == 0);
         System.out.println("== Raised-pitch playback");
         float[] tone = new float[4000 * 4]; for (int i = 0; i < tone.length; i++) tone[i] = (float) (1000 * Math.sin(2 * Math.PI * 100 * i / 4000.0) * (i % 4000 < 400 ? 1 : 0.05));
         float[] up = Render.shiftUp(tone, 4000, 250);
@@ -166,12 +186,7 @@ public class DspTest {
         double a350 = Math.hypot(p350, q350), a150 = Math.hypot(p150, q150), a100 = Math.hypot(p100, q100);
         System.out.printf("   100 Hz bursts raised 250 Hz: 350 Hz %.0f, 150 Hz %.1f dB below, 100 Hz %.1f dB below, burst energy kept %.0f%%%n", a350, 20 * Math.log10(a350 / (a150 + 1e-9)), 20 * Math.log10(a350 / (a100 + 1e-9)), 100 * eOut / eIn);
         check("100 Hz moves to 350 Hz with nothing left at 100 or 150 Hz (over 40 dB down), and bursts stay in place", a350 / (a150 + 1e-9) > 100 && a350 / (a100 + 1e-9) > 100 && eOut / eIn > 0.9 && eOut / eIn < 1.1);
-        System.out.println("== Quality and scope");
-        Quality qg = new Quality(4000), qn = new Quality(4000);
-        double[] good = run(rate, heart, clean, true); for (double v : good) qg.push(v + 2 * R.nextGaussian());
-        for (int i = 0; i < 4000 * 6; i++) qn.push(50 * R.nextGaussian());
-        System.out.printf("   contrast: beats %.1f, noise only %.1f%n", qg.contrast(), qn.contrast());
-        check("beats read as good, plain noise reads as weak", qg.label().equals("good") && qn.label().equals("weak"));
+        System.out.println("== Scope");
         Scope.reset(40); for (int i = 0; i < 4000; i++) Scope.push(i % 40 == 0 ? -5 : 3, 1.5);
         String s = Scope.since(98);
         check("scope returns only new buckets", s.equals("{\"n\":100,\"d\":[-5.0,3.0,1.5,-5.0,3.0,1.5]}"));

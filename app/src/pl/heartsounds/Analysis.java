@@ -4,120 +4,161 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Finds the beats in a recording at about 4 kHz and measures them: rate, gap between the two heart sounds,
- * a typical beat, and how much sound there is between the first and second heart sound compared with the
- * quiet part after the second. Pure calculation, no Android, so the same code runs in the tests.
- * These are acoustic measurements. They are not a diagnosis.
+ * Finds the heartbeat in a recording at about 4 kHz and measures it. Used on saved recordings and, on the last 10 seconds,
+ * while listening. Pure calculation, no Android, so the same code runs in the tests. How well it works: docs/validation.md.
  */
 final class Analysis {
     static final double STEP = 0.005; // work at 200 points per second
-    /** Lowest and highest band used for the sound-between-beats measure, in Hz. */
-    static final double M_LO = 150, M_HI = 600;
 
     boolean reliable; String why = "";
-    double seconds, cycle, rate, s1s2, spread, strength, found;
+    double seconds, cycle, rate, s1s2, spread, strength, fit, found;
     int beats;
     double[] s1 = new double[0], s2 = new double[0];
     /** Typical beat: middle value, lower and upper quartile of the loudness curve, from avgPre seconds before the first sound. */
     float[] avg = new float[0], avgLo = new float[0], avgHi = new float[0]; double avgPre = 0.15;
-    /** Sound in the gap S1 to S2 relative to the gap S2 to S1, in dB: middle value over beats, and the share of beats above the flag limit. */
-    double sysDb = Double.NaN, sysShare, diaDb = Double.NaN;
+    /** Slowest and fastest beat (5% and 95% of beats), usual change from one beat to the next in seconds, how far beats stand above the quiet moments in dB, strongest frequency of the beats in Hz. */
+    double slow, fast, change, above, pitch;
+    /** Loudness over the whole recording, 100 points per second from traceAt seconds, 999 is full height. */
+    int[] trace = new int[0]; double traceAt;
     /** Every beat: time of its first sound, length to the next (0 when unknown), and why it is unusual (0 not, 1 timing, 2 knock or loud noise, 3 different shape). */
     double[] beatT = new double[0], beatLen = new double[0]; int[] beatOdd = new int[0];
 
     private static double[] blockMean(double[] x, int k) { double[] o = new double[x.length / k]; for (int i = 0; i < o.length; i++) { double s = 0; for (int j = 0; j < k; j++) s += x[i * k + j]; o[i] = s / k; } return o; }
     private static double pct(double[] a, double p) { if (a.length == 0) return 0; double[] c = a.clone(); Arrays.sort(c); return c[(int) Math.round(p * (c.length - 1))]; }
     private static int argmax(double[] e, int from, int to) { from = Math.max(0, from); to = Math.min(e.length - 1, to); int b = from; for (int i = from; i <= to; i++) if (e[i] > e[b]) b = i; return from > to ? -1 : b; }
-    private static double mean(double[] e, int from, int to) { double s = 0; for (int i = from; i <= to; i++) s += e[i]; return s / (to - from + 1); }
+
+    /** Bands searched for beats, in Hz. Which one carries the heart depends on the phone and the chest, so each is weighted by how clearly it repeats. */
+    private static final double[][] BANDS = {{40, 80}, {60, 120}, {90, 200}, {40, 200}};
+    /** The shortest repeat this close to the best one is the beat length. */
+    private static final double SHORT = 0.85;
+    private static final int GAP_MAX = (int) (0.42 / STEP); // longest gap between the two sounds
+    /** A short repeat is the gap between the two sounds when it matches less than TWICE at double its length and a longer repeat reaches LONGER of it. */
+    private static final double LONGER = 0.35, TWICE = 0.6;
+    /** Cost of a beat that is much shorter or longer than usual. */
+    private static final double TIGHT = 80;
+    /** Weights fitted on half of the test patients: offset, likeness of beats, repeat strength, spread, share found, number of beats. */
+    private static final double[] SURE = {-8.86, 5.86, 1.19, -1.38, 3.64, 1.86}; private static final double SURE_MIN = 1;
+    static final int LO = (int) (0.30 / STEP), HI = (int) (1.6 / STEP); // beat lengths searched: 37 to 200 per minute
+
+    /** Loudness curve with slow swells removed, middle at zero and unit size, so voices rising and falling count less than short thumps. */
+    static double[] flatten(double[] e) {
+        int n = e.length, h = (int) (0.25 / STEP); double[] sum = new double[n + 1], o = new double[n]; for (int i = 0; i < n; i++) sum[i + 1] = sum[i] + e[i];
+        double v = 0; for (int i = 0; i < n; i++) { int f = Math.max(0, i - h), t = Math.min(n, i + h + 1); double m = (sum[t] - sum[f]) / (t - f); o[i] = m > 0 ? (e[i] - m) / m : 0; v += o[i] * o[i]; }
+        double cap = 2.5 * Math.sqrt(v / n); v = 0; for (int i = 0; i < n; i++) { o[i] = Math.min(o[i], cap); v += o[i] * o[i]; } // a knock cannot outweigh the beats
+        double g = v > 0 ? 1 / Math.sqrt(v / n) : 0; for (int i = 0; i < n; i++) o[i] *= g;
+        return o;
+    }
+    private static double[] unit(double[] c) { double v = 1e-12; for (double u : c) v += u * u; double g = 1 / Math.sqrt(v / c.length); double[] o = new double[c.length]; for (int i = 0; i < o.length; i++) o[i] = c[i] * g; return o; }
+    /** How well a flattened curve matches itself at each shift: 1 is a perfect repeat. */
+    static double[] repeat(double[] c, int maxLag) {
+        int n = c.length; double[] ac = new double[maxLag + 2]; double z = 1e-12; for (double v : c) z += v * v;
+        for (int l = LO - 1; l < ac.length && l < n; l++) { double s = 0; for (int i = 0; i + l < n; i++) s += c[i] * c[i + l]; ac[l] = s / z * n / (n - l); }
+        return ac;
+    }
+    /** Shift of the shortest clear repeat, not a multiple of it, or 0. best[0] receives the strongest match. */
+    static int period(double[] ac, int hi, double[] best) {
+        double b = 0; for (int l = LO; l <= hi; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1] && ac[l] > b) b = ac[l];
+        best[0] = b;
+        int t = 0; for (int l = LO; l <= hi && b > 0 && t == 0; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1] && ac[l] >= SHORT * b) t = l;
+        // The gap from the first to the second heart sound stays the same while the beat length varies with breathing, so it can
+        // repeat more cleanly than the beat. A real fast heartbeat repeats again at twice its length; the gap does not.
+        if (t > 0 && t < GAP_MAX && 2 * t + 5 < ac.length) {
+            double twice = -1; for (int l = 2 * t - 4; l <= 2 * t + 4; l++) twice = Math.max(twice, ac[l]);
+            int u = 0; for (int l = (int) (1.3 * t); l <= hi; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1] && (u == 0 || ac[l] > ac[u])) u = l;
+            if (twice < TWICE * ac[t] && u > 0 && ac[u] >= LONGER * ac[t]) t = u;
+        }
+        return t;
+    }
+    /** The path of beats about T apart that together score highest. The beat length may drift, but a jump costs. */
+    static int[] track(double[] c, int T) {
+        int n = c.length, a = (int) (0.7 * T), b = (int) (1.4 * T); double[] d = new double[n], cost = new double[b + 1]; int[] from = new int[n];
+        for (int l = a; l <= b; l++) { double q = Math.log(l / (double) T); cost[l] = TIGHT * q * q; }
+        for (int i = 0; i < n; i++) {
+            double best = 0; from[i] = -1; for (int l = a; l <= b && l <= i; l++) if (d[i - l] - cost[l] > best) { best = d[i - l] - cost[l]; from[i] = i - l; }
+            d[i] = c[i] + best;
+        }
+        int e = argmax(d, n - T, n - 1), k = 0; for (int i = e; i >= 0; i = from[i]) k++;
+        int[] o = new int[k]; for (int i = e; i >= 0; i = from[i]) o[--k] = i;
+        return o;
+    }
+    /** Average over the beats of a curve, leaving out beat number skip, from pre points before each beat to len - pre after. */
+    private static double[] typical(double[] c, int[] at, int pre, int len, int skip) {
+        double[] o = new double[len];
+        for (int j = 0; j < len; j++) { int k = 0; double s = 0; for (int i = 0; i < at.length; i++) { int q = at[i] - pre + j; if (i != skip && q >= 0 && q < c.length) { k++; s += c[q]; } } o[j] = k == 0 ? 0 : s / k; }
+        return o;
+    }
+    private static double corr(double[] c, int from, double[] t) {
+        double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; int k = 0;
+        for (int j = 0; j < t.length; j++) { int q = from + j; if (q < 0 || q >= c.length) continue; double u = c[q], v = t[j]; k++; sx += u; sy += v; sxx += u * u; syy += v * v; sxy += u * v; }
+        return k < 10 ? 0 : (k * sxy - sx * sy) / Math.sqrt(Math.max(1e-12, (k * sxx - sx * sx) * (k * syy - sy * sy)));
+    }
 
     static Analysis run(float[] x, double fs) {
         Analysis a = new Analysis(); a.seconds = x.length / fs;
         int k = (int) Math.round(fs * STEP), skip = (int) (0.3 * fs);
         if (x.length < 6 * fs) { a.why = "the recording is shorter than 6 seconds"; return a; }
-        // Loudness curves: heart-sound band for finding beats, higher band for sound between them.
-        Biquad[] hp = Biquad.butter(true, 4, fs, 40), lp = Biquad.butter(false, 4, fs, 200), mh = Biquad.butter(true, 4, fs, M_LO), ml = Biquad.butter(false, 4, fs, M_HI);
-        Envelope eh = new Envelope(fs, 20), em = new Envelope(fs, 20);
-        double[] E = new double[x.length - skip], M = new double[x.length - skip];
-        for (int i = 0; i < x.length; i++) {
-            double h = eh.put(Biquad.run(lp, Biquad.run(hp, x[i]))), m = em.put(Biquad.run(ml, Biquad.run(mh, x[i])));
-            if (i >= skip) { E[i - skip] = h; M[i - skip] = m; }
+        // Loudness curves, one per search band. The last is the whole heart-sound band.
+        int nb = BANDS.length; double[][] curve = new double[nb][];
+        for (int b = 0; b < nb; b++) {
+            Biquad[] hp = Biquad.butter(true, 4, fs, BANDS[b][0]), lp = Biquad.butter(false, 4, fs, BANDS[b][1]); Envelope en = new Envelope(fs, 20);
+            double[] E = new double[x.length - skip]; for (int i = 0; i < x.length; i++) { double v = en.put(Biquad.run(lp, Biquad.run(hp, x[i]))); if (i >= skip) E[i - skip] = v; }
+            curve[b] = blockMean(E, k);
         }
-        double[] e = blockMean(E, k), m = blockMean(M, k); int n = e.length; double t0 = skip / fs;
-        double cap = pct(e, 0.97), med = pct(e, 0.5);
-        if (cap <= 0) { a.why = "the recording is silent"; return a; }
-        double[] ec = new double[n]; double avgE = 0; for (int i = 0; i < n; i++) { ec[i] = Math.min(e[i], cap); avgE += ec[i]; } avgE /= n; // a knock cannot outweigh the beats
+        double[] e = curve[nb - 1]; int n = e.length; double t0 = skip / fs;
+        double cap = pct(e, 0.97); if (cap <= 0) { a.why = "the recording is silent"; return a; }
+        a.traceAt = t0; a.trace = new int[n / 2]; for (int i = 0; i < n / 2; i++) a.trace[i] = (int) Math.min(999, 999 * (e[2 * i] + e[2 * i + 1]) / 2 / (1.4 * cap));
 
-        // Beat length from how well the loudness curve matches itself when shifted.
-        int lo = (int) (0.30 / STEP), hi = Math.min((int) (1.6 / STEP), n / 3); double[] ac = new double[hi + 2]; double ac0 = 0;
-        for (int i = 0; i < n; i++) ac0 += (ec[i] - avgE) * (ec[i] - avgE);
-        for (int l = lo - 1; l <= hi + 1; l++) { double s = 0; for (int i = 0; i + l < n; i++) s += (ec[i] - avgE) * (ec[i + l] - avgE); ac[l] = s / ac0 * n / (n - l); }
-        double best = 0; for (int l = lo; l <= hi; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1] && ac[l] > best) best = ac[l];
-        int T = 0; for (int l = lo; l <= hi && T == 0; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1] && ac[l] >= 0.75 * best) T = l; // the shortest clear repeat, not a multiple of it
-        a.strength = best;
-        if (T == 0 || best < 0.12) { a.why = "no regular beat was found"; return a; }
+        // Weight each band by how clearly it repeats, then find the beat length in the sum.
+        int hi = Math.min(HI, n / 3); double[] c = new double[n], ec = new double[n], best = {0};
+        for (int b = 0; b < nb; b++) {
+            double[] fl = flatten(curve[b]); period(repeat(fl, hi), hi, best); double w = best[0] * best[0], mean = 1e-12; for (double v : curve[b]) mean += v / n;
+            double top = pct(curve[b], 0.97); for (int i = 0; i < n; i++) { c[i] += w * fl[i]; ec[i] += w * Math.min(curve[b][i], top) / mean; }
+        }
+        c = unit(c); double med = pct(ec, 0.5);
+        double[] ac = repeat(c, hi); int T = period(ac, hi, best); a.strength = best[0];
+        if (T == 0) { a.why = "no regular beat was found"; return a; }
 
-        // Follow one heart sound through the recording, letting the beat length drift.
-        int anchor = -1; double top = -1;
-        for (int i = 1; i + 1 < n; i++) {
-            if (!(ec[i] > ec[i - 1] && ec[i] >= ec[i + 1]) || ec[i] < 1.3 * med) continue;
-            double s = 0; for (int j = -3; j <= 3; j++) { int c = i + j * T, b = argmax(ec, c - T / 10, c + T / 10); if (b >= 0 && c >= 0 && c < n) s += ec[b]; }
-            if (s > top) { top = s; anchor = i; }
+        // Follow the beats, learn what one beat looks like, then follow them again by that shape.
+        int[] seq = track(c, T); if (seq.length < 5) { a.why = "too few beats were found"; return a; }
+        int half = (int) (0.12 / STEP);
+        for (int pass = 0; pass < 2; pass++) {
+            double[] t = typical(c, seq, half, T, -1), s = new double[n]; double z = 1e-12;
+            for (int i = 0; i < n; i++) { double q = 0; for (int j = Math.max(0, half - i); j < T && i - half + j < n; j++) q += t[j] * c[i - half + j]; s[i] = q; z += q * q; }
+            z = Math.sqrt(z / n); for (int i = 0; i < n; i++) s[i] /= z;
+            int[] q = track(s, T); if (q.length >= 5) seq = q;
         }
-        if (anchor < 0) { a.why = "no clear heart sounds were found"; return a; }
-        int[] seq = new int[n / lo + 4]; boolean[] ok = new boolean[seq.length]; int cnt = 0;
-        int[] back = new int[seq.length]; boolean[] backOk = new boolean[seq.length]; int nb = 0;
-        double tl = T; int cur = anchor;
-        while (cur - tl * 1.25 >= 0 && nb < back.length) {
-            int c = (int) Math.round(cur - tl), b = argmax(ec, (int) (c - 0.2 * tl), (int) (c + 0.2 * tl)); boolean good = b >= 0 && ec[b] > 1.3 * med;
-            int nx = good ? b : c; if (good) tl = Math.max(0.8 * T, Math.min(1.25 * T, 0.7 * tl + 0.3 * (cur - nx)));
-            back[nb] = nx; backOk[nb++] = good; cur = nx;
-        }
-        for (int i = nb - 1; i >= 0; i--) { seq[cnt] = back[i]; ok[cnt++] = backOk[i]; }
-        seq[cnt] = anchor; ok[cnt++] = true; tl = T; cur = anchor;
-        while (cur + tl * 1.25 < n && cnt < seq.length) {
-            int c = (int) Math.round(cur + tl), b = argmax(ec, (int) (c - 0.2 * tl), (int) (c + 0.2 * tl)); boolean good = b >= 0 && ec[b] > 1.3 * med;
-            int nx = good ? b : c; if (good) tl = Math.max(0.8 * T, Math.min(1.25 * T, 0.7 * tl + 0.3 * (nx - cur)));
-            seq[cnt] = nx; ok[cnt++] = good; cur = nx;
-        }
-        if (cnt < 5) { a.why = "too few beats were found"; return a; }
+        // Settle on the loudest point close to each beat.
+        for (int i = 0; i < seq.length; i++) seq[i] = argmax(ec, seq[i] - half / 3, seq[i] + half / 3);
+        int cnt = seq.length; boolean[] ok = new boolean[cnt]; for (int i = 0; i < cnt; i++) ok[i] = ec[seq[i]] > 1.2 * med;
+        // Does each beat look like all the others? Noise does not.
+        double fit = 0; for (int i = 0; i < cnt; i++) fit += corr(c, seq[i] - half, typical(c, seq, half, T, i)); a.fit = fit / cnt;
 
         // The other heart sound sits at a steady place inside each beat. The shorter gap is S1 to S2.
-        double[] frac = new double[cnt - 1]; int nf = 0; int gap = (int) (0.12 / STEP);
-        for (int i = 0; i + 1 < cnt; i++) {
-            if (!ok[i] || !ok[i + 1] || seq[i + 1] - seq[i] < 3 * gap) continue;
-            int b = argmax(ec, seq[i] + gap, seq[i + 1] - gap); if (b < 0 || ec[b] < 1.2 * med) continue;
-            frac[nf++] = (b - seq[i]) / (double) (seq[i + 1] - seq[i]);
-        }
-        if (nf < 4) { a.why = "the second heart sound was not found"; return a; }
-        double f = pct(Arrays.copyOf(frac, nf), 0.5); boolean firstIsS1 = f < 0.5;
+        int gap = (int) (0.12 / STEP); double[] ty = typical(ec, seq, 0, T, -1); int o2 = argmax(ty, gap, T - gap);
+        if (o2 < 0) { a.why = "the second heart sound was not found"; return a; }
+        double f = o2 / (double) T; boolean firstIsS1 = f < 0.5;
         int[] p1 = new int[cnt], p2 = new int[cnt]; boolean[] both = new boolean[cnt]; int nc = 0;
         for (int i = 0; i + 1 < cnt; i++) {
-            int len = seq[i + 1] - seq[i], c = seq[i] + (int) Math.round(f * len), b = argmax(ec, Math.max(seq[i] + gap / 2, c - (int) (0.08 * len) - 1), Math.min(seq[i + 1] - gap / 2, c + (int) (0.08 * len) + 1));
-            boolean good = ok[i] && ok[i + 1] && b >= 0 && ec[b] > 1.2 * med; if (b < 0) b = c;
+            int len = seq[i + 1] - seq[i], at = firstIsS1 ? seq[i] + o2 : seq[i + 1] - (T - o2), r = (int) (0.05 / STEP), b = argmax(ec, Math.max(seq[i] + gap / 2, at - r), Math.min(seq[i + 1] - gap / 2, at + r));
+            boolean good = ok[i] && ok[i + 1] && b >= 0 && ec[b] > 1.1 * med; if (b < 0) b = Math.max(seq[i] + 1, Math.min(seq[i + 1] - 1, at));
             if (firstIsS1) { p1[nc] = seq[i]; p2[nc] = b; both[nc++] = good; }
-            else if (i + 1 < cnt) { p1[nc] = b; p2[nc] = seq[i + 1]; both[nc++] = good; }
+            else { p1[nc] = b; p2[nc] = seq[i + 1]; both[nc++] = good; }
         }
         // Whole beats: S1, S2 and the next S1 all found.
-        double[] iv = new double[nc], sg = new double[nc], sdb = new double[nc], ddb = new double[nc]; int ni = 0, nm = 0, goodBeats = 0, above = 0;
-        int a1 = (int) Math.round(0.07 / STEP), b1 = (int) Math.round(0.06 / STEP);
-        double noise = pct(m, 0.1);
+        double[] iv = new double[nc], sg = new double[nc], ch = new double[nc]; int ni = 0, nd = 0, goodBeats = 0; boolean prev = false;
         for (int i = 0; i < nc; i++) {
             if (both[i]) goodBeats++;
-            if (i + 1 >= nc || !both[i] || !both[i + 1]) continue;
-            int len = p1[i + 1] - p1[i]; if (len < 0.7 * T || len > 1.4 * T) continue;
-            iv[ni] = len * STEP; sg[ni++] = (p2[i] - p1[i]) * STEP;
-            int sA = p1[i] + a1, sB = p2[i] - b1, dA = p2[i] + a1, dB = p1[i + 1] - b1;
-            if (sB - sA < 3 || dB - dA < 3) continue;
-            if (argmax(e, p1[i], p1[i + 1]) >= 0 && e[argmax(e, p1[i], p1[i + 1])] > 4 * cap) continue; // a knock inside this beat
-            double sys = mean(m, sA, sB), dia = mean(m, dA, dB);
-            sdb[nm] = 20 * Math.log10((sys + 1e-9) / (dia + 1e-9)); ddb[nm] = 20 * Math.log10((dia + 1e-9) / (noise + 1e-9)); if (sdb[nm] >= Screen.SYS_DB) above++; nm++;
+            boolean whole = i + 1 < nc && both[i] && both[i + 1]; int len = whole ? p1[i + 1] - p1[i] : 0; whole &= len >= 0.7 * T && len <= 1.4 * T;
+            if (whole) { iv[ni] = len * STEP; sg[ni++] = (p2[i] - p1[i]) * STEP; if (prev) ch[nd++] = Math.abs(iv[ni - 1] - iv[ni - 2]); }
+            prev = whole;
         }
         a.found = goodBeats / (double) nc; a.beats = ni;
         a.s1 = new double[nc]; a.s2 = new double[nc]; for (int i = 0; i < nc; i++) { a.s1[i] = t0 + p1[i] * STEP; a.s2[i] = t0 + p2[i] * STEP; }
         if (ni < 5) { a.why = "too few clean beats (" + ni + ")"; return a; }
         double[] ivs = Arrays.copyOf(iv, ni);
         a.cycle = pct(ivs, 0.5); a.rate = 60 / a.cycle; a.spread = (pct(ivs, 0.75) - pct(ivs, 0.25)) / a.cycle; a.s1s2 = pct(Arrays.copyOf(sg, ni), 0.5);
-        if (nm >= 5) { a.sysDb = pct(Arrays.copyOf(sdb, nm), 0.5); a.sysShare = above / (double) nm; a.diaDb = pct(Arrays.copyOf(ddb, nm), 0.5); }
+        a.slow = 60 / pct(ivs, 0.95); a.fast = 60 / pct(ivs, 0.05); a.change = nd == 0 ? Double.NaN : pct(Arrays.copyOf(ch, nd), 0.5);
+        a.above = 20 * Math.log10((pct(e, 0.95) + 1e-9) / (pct(e, 0.2) + 1e-9)); a.pitch = pitch(x, fs, a.s1);
 
         // Typical beat: line the beats up on S1 and take the middle value at each moment, so knocks and noise drop out.
         int pre = (int) Math.round(a.avgPre / STEP), len = pre + (int) Math.round(a.cycle / STEP) + (int) Math.round(0.12 / STEP), rows = 0; double[][] seg = new double[nc][];
@@ -141,18 +182,32 @@ final class Analysis {
                 if (r < 0.15) a.beatOdd[i] = 3; // real beats match the typical one at 0.3 to 0.8; only a clear mismatch counts
             }
         }
-        if (a.found < 0.6) a.why = "only " + Math.round(100 * a.found) + "% of beats were clear";
-        else if (a.spread > 0.5) a.why = "the beat length varies too much to trust";
+        // Chance that this is a heartbeat at the right rate, from recordings with a known rate and from noise (docs/validation.md).
+        double sure = SURE[0] + SURE[1] * a.fit + SURE[2] * Math.log(Math.max(a.strength, 0.01)) + SURE[3] * a.spread + SURE[4] * a.found + SURE[5] * Math.log(Math.max(1, a.beats));
+        if (a.spread > 0.5) a.why = "the beat length varies too much";
+        else if (sure < SURE_MIN) a.why = "the beats are too faint or too noisy";
         else a.reliable = true;
         return a;
     }
 
+    /** Strongest frequency between 30 and 250 Hz in the 128 ms around each first heart sound. */
+    private static double pitch(float[] x, double fs, double[] at) {
+        int N = 2048, w = (int) (0.128 * fs); double[] sum = new double[N / 2];
+        for (double t : at) {
+            int from = (int) ((t - 0.025) * fs) - w / 2; if (from < 0 || from + w > x.length) continue; // the loudness curve runs 25 ms late
+            double[] re = new double[N], im = new double[N]; for (int i = 0; i < w; i++) re[i] = x[from + i] * Math.sin(Math.PI * i / w);
+            PcgDenoiser.fft(re, im, false); double z = 1e-9; for (int k = (int) (30 * N / fs); k < 250 * N / fs; k++) z += re[k] * re[k] + im[k] * im[k];
+            for (int k = 0; k < N / 2; k++) sum[k] += (re[k] * re[k] + im[k] * im[k]) / z; // each beat counts the same, so a knock does not decide
+        }
+        return argmax(sum, (int) Math.ceil(30 * N / fs), (int) (250 * N / fs)) * fs / N;
+    }
+
     private static String arr(float[] v) { StringBuilder s = new StringBuilder("["); for (int i = 0; i < v.length; i++) { if (i > 0) s.append(','); s.append(Math.round(v[i] * 100) / 100.0); } return s.append(']').toString(); }
     private static String arr(double[] v) { StringBuilder s = new StringBuilder("["); for (int i = 0; i < v.length; i++) { if (i > 0) s.append(','); s.append(Math.round(v[i] * 1000) / 1000.0); } return s.append(']').toString(); }
-    private static String num(double v) { return Double.isNaN(v) ? "null" : String.format(Locale.ROOT, "%.3f", v); }
+    private static String num(double v) { return Double.isNaN(v) || Double.isInfinite(v) ? "null" : String.format(Locale.ROOT, "%.3f", v); }
     String json() {
         return "{\"reliable\":" + reliable + ",\"why\":\"" + why + "\",\"seconds\":" + num(seconds) + ",\"rate\":" + num(rate) + ",\"cycle\":" + num(cycle) + ",\"s1s2\":" + num(s1s2) + ",\"spread\":" + num(spread)
-                + ",\"beats\":" + beats + ",\"found\":" + num(found) + ",\"sysDb\":" + num(sysDb) + ",\"sysShare\":" + num(sysShare) + ",\"flag\":" + Screen.flag(this)
-                + ",\"bt\":" + arr(beatT) + ",\"bi\":" + arr(beatLen) + ",\"bo\":" + java.util.Arrays.toString(beatOdd).replace(" ", "") + ",\"s1\":" + arr(s1) + ",\"s2\":" + arr(s2) + ",\"step\":" + STEP + ",\"pre\":" + avgPre + ",\"avg\":" + arr(avg) + ",\"lo\":" + arr(avgLo) + ",\"hi\":" + arr(avgHi) + "}";
+                + ",\"beats\":" + beats + ",\"found\":" + num(found) + ",\"slow\":" + num(slow) + ",\"fast\":" + num(fast) + ",\"change\":" + num(change) + ",\"above\":" + num(above) + ",\"pitch\":" + num(pitch) + ",\"traceAt\":" + num(traceAt) + ",\"trace\":" + Arrays.toString(trace).replace(" ", "")
+                + ",\"bt\":" + arr(beatT) + ",\"bi\":" + arr(beatLen) + ",\"bo\":" + Arrays.toString(beatOdd).replace(" ", "") + ",\"s1\":" + arr(s1) + ",\"s2\":" + arr(s2) + ",\"step\":" + STEP + ",\"pre\":" + avgPre + ",\"avg\":" + arr(avg) + ",\"lo\":" + arr(avgLo) + ",\"hi\":" + arr(avgHi) + "}";
     }
 }

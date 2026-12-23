@@ -43,7 +43,8 @@ input[type=text]{flex:1;min-width:0;min-height:40px;font:inherit;color:var(--fg)
 .st{display:grid;grid-template-columns:repeat(3,1fr);column-gap:14px}.st div{border-bottom:1px solid var(--line);padding:8px 0}.st b{display:block;font:600 21px/1.2 var(--ui);font-variant-numeric:tabular-nums}
 .tabs{display:flex;border-bottom:1px solid var(--line)}.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);font-size:14px;padding:0}.tabs button[aria-selected=true]{color:var(--fg);border-color:var(--play)}
 .say{font-size:17px;font-weight:600;margin-top:4px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duo>div{display:flex;flex-direction:column;gap:6px;min-width:0}
-#helpb{justify-self:end;width:44px;border-radius:50%;padding:0;font-size:18px}#helpb[aria-expanded=true]{background:var(--play);color:#10201a}
+#helpb{position:relative;justify-self:end;width:44px;border-radius:50%;padding:0;font-size:18px}#helpb[aria-expanded=true]{background:var(--play);color:#10201a}#helpb i{position:absolute;right:-5px;top:-5px;width:20px;height:20px;border-radius:50%;background:var(--play);color:#10201a;font:700 12px/20px var(--ui)}
+.spots{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;font-size:14px}.spots i{height:10px;border-radius:2px;background:var(--line);overflow:hidden}.spots i u{display:block;height:100%;background:var(--play)}.spots span{color:var(--dim)}
 #help svg{display:block;width:100%}#chest{max-width:340px;margin:auto}#chest text{font:600 11px var(--ui);fill:var(--dim)}#chest .sp{cursor:pointer;outline:none}#chest .sp:focus-visible circle.d{stroke:var(--amber)}#chest .sp circle.d{fill:var(--bg);stroke:var(--play);stroke-width:2}#chest .sp text{fill:var(--fg);font-size:13px;text-anchor:middle}#chest .sp.on circle.d{fill:var(--play)}#chest .sp.on text{fill:#10201a}
 #spot{min-height:44px;text-align:center;font-size:14px;color:var(--dim)}#spot b{color:var(--fg)}.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;text-align:center;font-size:13px;line-height:1.25;color:var(--dim)}.how svg{height:52px;margin-bottom:4px;fill:none;stroke:var(--play);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.st span{color:var(--dim);font-size:12px;line-height:1.2;display:block}
 .scr{overflow-x:auto;border-radius:4px}.scr canvas{width:auto;max-width:none}
@@ -126,10 +127,17 @@ const sel = id => { const el = $(id), s = get(id, null); if (s !== null) { el.va
 ["dur", "nr", "hum", "src", "mic", "shift"].forEach(sel);
 // Where to record.
 const SPOTS = { 1: ["Start here.", "Left edge of the breastbone, level with the nipple. Both sounds are usually clear."], 2: ["Tip of the heart.", "Below the left nipple, a little toward the middle. Under the breast if there is one. The first sound is strongest here."], 3: ["Top left.", "Beside the breastbone, two finger widths below the collarbone. Good for the second sound."], 4: ["Top right.", "Same height, right side of the breastbone. Also good for the second sound."] };
-function spot(n) { for (const g of $("chest").querySelectorAll(".sp")) g.classList.toggle("on", g.dataset.n === String(n)); const b = document.createElement("b"); b.textContent = SPOTS[n][0]; $("spot").replaceChildren(b, " " + SPOTS[n][1]); }
-for (const g of $("chest").querySelectorAll(".sp")) { g.addEventListener("click", () => spot(g.dataset.n)); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); spot(g.dataset.n); } }); }
+let here = get("spot", ""), spots = {}; try { spots = JSON.parse(get("spots", "{}")) || {}; } catch (e) {} // chosen spot, and the spot of each recording
+function setSpot(name, n) { if (n) spots[name] = +n; else delete spots[name]; put("spots", JSON.stringify(spots)); }
+function pick(n) { here = here === String(n) ? "" : String(n); put("spot", here); spot(here || n); }
+/** What the measured recordings say about each spot: how many, how many with a clear heartbeat, how alike the beats are. */
+function spotStats() {
+  return [1, 2, 3, 4].map(n => { const h = items.filter(i => spots[i.name] === n && hist[i.name]).map(i => hist[i.name]), c = h.filter(i => i.r), k = c.length ? mid(c.map(i => i.k || 0)) : 0; return { n, all: h.length, clear: c.length, alike: k, score: h.length ? k * c.length / h.length : 0 }; }).filter(s => s.all);
+}
+function spot(n) { for (const g of $("chest").querySelectorAll(".sp")) { g.classList.toggle("on", g.dataset.n === here); g.setAttribute("aria-pressed", g.dataset.n === here); } const b = document.createElement("b"); b.textContent = SPOTS[n][0]; $("spot").replaceChildren(b, " " + SPOTS[n][1] + (here ? " New recordings are marked spot " + here + "." : " Tap a spot to mark your recordings with it.")); const o = $("helpb"); o.textContent = "?"; if (here) { const i = document.createElement("i"); i.textContent = here; o.append(i); } o.setAttribute("aria-label", "Where and how to record" + (here ? ", spot " + here + " chosen" : "")); }
+for (const g of $("chest").querySelectorAll(".sp")) { g.addEventListener("click", () => pick(g.dataset.n)); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(g.dataset.n); } }); }
 function help(on) { $("help").hidden = !on; $("helpb").setAttribute("aria-expanded", on); }
-$("helpb").addEventListener("click", () => help($("help").hidden)); spot(1);
+$("helpb").addEventListener("click", () => help($("help").hidden)); spot(here || 1);
 $("adv").addEventListener("click", () => { const h = !$("advp").hidden; $("advp").hidden = h; $("adv").setAttribute("aria-expanded", !h); });
 
 // Graph: the last 6 seconds, one point per 10 ms, scaled to the recent signal so weak heart sounds are visible.
@@ -182,7 +190,7 @@ function row(r, st) {
   const d = div("r"), top = document.createElement(picked ? "label" : "button"); top.className = "top";
   if (picked) { const c = document.createElement("input"); c.type = "checkbox"; c.checked = picked.has(r.name); c.addEventListener("change", () => { c.checked ? picked.add(r.name) : picked.delete(r.name); confirmDel = null; bar(); }); top.append(c); }
   else { top.setAttribute("aria-expanded", open === r.name); top.addEventListener("click", () => show(open === r.name ? null : r.name)); }
-  const t = div("t"); t.append(div("n", title(r.name)), div("m", fmt(r.secs) + " · " + mb(r.bytes))); top.append(t);
+  const t = div("t"); t.append(div("n", title(r.name)), div("m", fmt(r.secs) + " · " + mb(r.bytes) + (spots[r.name] ? " · spot " + spots[r.name] : ""))); top.append(t);
   const a = ana[r.name]; if (a && a.reliable) top.append(div("bpm", Math.round(a.rate) + " bpm"));
   if (!picked) top.append(div("chip", open === r.name ? "CLOSE" : "STATS"));
   d.append(top); if (picked || open !== r.name) return d;
@@ -193,9 +201,10 @@ function row(r, st) {
     const y = div("a");
     y.append(btn("SAVE MP3", () => A.saveMp3(r.name)), btn("SAVE RAW WAV", () => A.saveRaw(r.name)), btn("SHARE RAW WAV", () => A.shareRaw(r.name)), btn("SAVE FILTERED WAV", () => A.saveFiltered(r.name)), btn("SAVE GRAPH CSV", () => A.saveCsv(r.name)), btn("RENAME", () => { renaming = r.name; render(); }), btn("DELETE", () => { confirmDel = r.name; render(); }, "danger"));
     d.append(y);
+    const g = div("seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "Spot of this recording"); for (const n of [1, 2, 3, 4, 0]) { const b = btn(n ? "Spot " + n : "None", () => { setSpot(r.name, n); render(); }); b.setAttribute("aria-pressed", (spots[r.name] || 0) === n); g.append(b); } d.append(g);
     if (renaming === r.name) {
       const z = div("a"), i = document.createElement("input"); i.type = "text"; i.id = "newname"; i.setAttribute("aria-label", "New name"); i.value = title(r.name);
-      z.append(i, btn("SAVE", () => { if (A.rename(r.name, i.value)) { delete ana[r.name]; delete hist[r.name]; show(null); refresh(); } else say("That name can't be used."); })); d.append(z);
+      z.append(i, btn("SAVE", () => { const old = new Set(items.map(i => i.name)), n = spots[r.name]; if (A.rename(r.name, i.value)) { delete ana[r.name]; delete hist[r.name]; show(null); refresh(); setSpot(r.name, 0); const to = items.find(i => !old.has(i.name)); if (to && n) { setSpot(to.name, n); render(); } } else say("That name can't be used."); })); d.append(z);
     }
     if (confirmDel === r.name) { const z = div("a"); z.append(btn("DELETE FOREVER", () => { del([r.name]); }, "danger"), btn("CANCEL", () => { confirmDel = null; render(); })); d.append(z); }
   }
@@ -210,7 +219,7 @@ function row(r, st) {
 function show(name) { open = name; more = false; confirmDel = null; renaming = null; if (name && !(name in ana)) measure(name); render(); }
 function measure(name) { anaWait = name; A.analyse(name); }
 function del(names) {
-  const left = A.remove(names.join("\n")); for (const n of names) { delete ana[n]; delete hist[n]; }
+  const left = A.remove(names.join("\n")); for (const n of names) { delete ana[n]; delete hist[n]; setSpot(n, 0); }
   picked = null; confirmDel = null; open = null; say(left ? left + " could not be deleted." : names.length === 1 ? "Deleted." : names.length + " recordings deleted."); refresh();
 }
 // Bulk actions on marked recordings.
@@ -229,8 +238,8 @@ let ana = {}, anaWait = null;
 const ODD = ["", "early beat", "knock", "sounds different", "pause"], ms = v => Math.round(v * 1000) + " ms";
 let tab = "Overview";
 // One line per measured recording, kept on the phone for the History tab.
-let hist = {}; try { hist = JSON.parse(get("hist", "{}")) || {}; } catch (e) {}
-function remember(n, a) { hist[n] = a && a.reliable ? { r: a.rate, s: a.slow, f: a.fast, c: a.x && a.x.rms, g: a.s1s2 } : {}; const have = new Set(items.map(i => i.name)); for (const k in hist) if (!have.has(k)) delete hist[k]; put("hist", JSON.stringify(hist)); }
+let hist = {}; try { hist = JSON.parse(get("hist2", "{}")) || {}; } catch (e) {}
+function remember(n, a) { hist[n] = a && a.reliable ? { r: a.rate, s: a.slow, f: a.fast, c: a.x && a.x.rms, k: a.x && a.x.alike } : {}; const have = new Set(items.map(i => i.name)); for (const k in hist) if (!have.has(k)) delete hist[k]; put("hist2", JSON.stringify(hist)); }
 function fill() { if (anaWait || last.rec) return; const n = items.slice(0, 30).find(i => !(i.name in hist)); if (n) measure(n.name); } // measure the others one by one
 function anaPanel(a, name) {
   const p = div("ana"), x = a.x || {}, ok = v => v !== null && v !== undefined;
@@ -278,6 +287,11 @@ function anaPanel(a, name) {
     head("Every beat", "one row per beat, brighter is louder"); cv(Math.min(260, 24 + 5 * a.bt.length), "Every beat stacked", c => drawStack(c, a));
   }
   if (tab === "History") {
+    const sp = spotStats(), best = Math.max(...sp.map(s => s.score)), won = sp.length > 1 ? sp.filter(s => s.score === best) : [];
+    if (sp.length) {
+      head("Spots", won.length === 1 ? "clearest so far: spot " + won[0].n : "how alike the beats are, more is clearer"); const g = div("spots");
+      for (const s of sp) { const i = document.createElement("i"), u = document.createElement("u"); u.style.width = Math.round(s.score * 100) + "%"; i.append(u); const t = document.createElement("span"); t.textContent = (s.clear ? pc(s.alike) + " alike, " : "") + s.clear + " of " + s.all + " clear"; const b = document.createElement("b"); b.textContent = "Spot " + s.n; g.append(b, i, t); } p.append(g);
+    }
     const l = items.filter(i => hist[i.name] && hist[i.name].r).reverse().slice(-30), left = items.slice(0, 30).filter(i => !(i.name in hist)).length;
     if (l.length < 2) p.append(div("tip", left ? "Measuring your other recordings…" : "Appears once two recordings have a clear heartbeat."));
     else {
@@ -405,7 +419,7 @@ function tick() {
   const marks = JSON.stringify(s.marks) !== JSON.stringify(last.marks), changed = was.rec !== s.rec || was.play !== s.play || s.msg;
   was = s; last = s;
   if (changed) refresh();
-  if (ended && items.length && s.secs === 0 && items[0].name !== newest) show(items[0].name); // measure the new recording at once
+  if (ended && items.length && s.secs === 0 && items[0].name !== newest) { if (here) setSpot(items[0].name, here); show(items[0].name); } // measure the new recording at once
   if (!s.rec) newest = items.length ? items[0].name : null;
   { const j = JSON.parse(A.analysis()); if (j) { ana[j.name] = j.a; if (j.a) j.a.x = j.x; remember(j.name, j.a); if (j.name === anaWait) anaWait = null; render(); if (tab === "History") fill(); } }
   if (pull() || marks) draw();

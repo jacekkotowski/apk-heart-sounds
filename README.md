@@ -11,14 +11,14 @@ An offline Android app that turns the phone's own microphone into a heart record
 - **Measures it.** Every recording gets its rate, slowest and fastest beat, change from beat to beat, the time between the two heart sounds and between beats, main pitch, how far the beats stand above the quiet, and how much sound there is between the two heart sounds. The newest one is open when you start the app; STATS opens the others.
 - **Finds irregular beats.** Early beats and pauses are named, counted and marked; tap one to hear it. A plot of each beat against the next shows at a glance whether the rhythm is steady, slips now and then, or is irregular throughout.
 - **Four pages of statistics for every recording.** Overview, Rhythm (spread, beat-to-beat change, beat lengths, breathing wave), Sounds (pitch, length and loudness of both heart sounds, a picture of your typical heartbeat) and History (all your recordings side by side).
-- **Shows where to press.** The ? button opens a chest map with four spots and how to hold the phone.
+- **Shows where to press.** The ? button opens a chest map with four spots and how to hold the phone. Tap a spot and new recordings are marked with it; History shows which spot gives the clearest heartbeat.
 - **Shows it.** The whole recording with both sounds marked (tap to play from there), every beat stacked as a heat map where your rhythm bends the lines, your typical beat, and your rate over time.
 - **Filters it.** The beat-locked filter learns what your heartbeat looks like and lowers everything that does not repeat with it: hiss, background sound, knocks.
 - **Handles many at once.** Mark recordings, then send or delete them together.
 
 Everything stays on the phone until you share it.
 
-Current version: 0.5.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
+Current version: 0.6.0. Test status and roadmap: [PLAN.md](PLAN.md). How well the detector works: [docs/validation.md](docs/validation.md).
 
 ## How to get a good recording
 

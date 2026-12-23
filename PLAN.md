@@ -19,6 +19,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 | Early beats, pauses, irregular rhythm (0.4.0) | Tested on real recordings cut and rejoined with a known rhythm, see docs/validation.md. Not tested on a person with an irregular heart |
 | Statistics pages, history, chest map (0.5.0) | Tested on synthetic beats, real stethoscope recordings and in a headless browser. Not run on a phone |
 | Recordings marked with their spot, clearest spot (0.6.0) | Tested in a headless browser. Not run on a phone |
+| Heartbeat picture sent with the MP3 (0.7.0) | Tested in a headless browser. Not run on a phone; which messengers take a picture and a sound together is unknown |
 | Sound between S1 and S2, as a number in dB | Back in 0.3.1 without the flag. Tested on synthetic beats |
 
 ## Found on the owner's phone (one 30 s recording, 2026-11-11)
@@ -27,13 +28,13 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 - The microphone cuts off steeply below about 50 Hz; most energy is at 60 to 150 Hz. This is why the detector searches several bands.
 - 81 beats per minute with 0.2.1. No reference measurement was taken.
 
-## Next: phone test of 0.6.0
+## Next: phone test of 0.7.0
 
 1. Open the app: it asks for the microphone once, then the graph moves. Android shows its microphone dot while the app is open.
 2. Phone on the chest: does the heart light up within 10 seconds, and does the rate match a pulse count?
 3. REC, countdown, one buzz, 30 s, double buzz. The recording opens with its measurements.
 4. PLAY on the phone speaker: is the raised pitch clear? Compare beat-locked with medium under SETTINGS.
-5. SEND HEARTBEAT to a messenger: does it play for the other person, and is the rate in the message?
+5. SEND HEARTBEAT to a messenger: do both the picture and the sound arrive? If not, SEND PICTURE ONLY and SEND MP3 ONLY are under MORE. For the sound: does it play for the other person, and is the rate in the message?
 6. SELECT several, SEND MP3, then DELETE.
 7. Leave the app: the microphone dot goes away. Record with the screen off: it continues.
 8. How long does making the MP3 take?

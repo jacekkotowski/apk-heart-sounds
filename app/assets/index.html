@@ -195,10 +195,11 @@ function row(r, st) {
   if (!picked) top.append(div("chip", open === r.name ? "CLOSE" : "STATS"));
   d.append(top); if (picked || open !== r.name) return d;
   const playing = st.play === r.name, x = div("a");
-  x.append(btn(playing ? "STOP" : "PLAY", () => { playing ? A.stopPlay() : A.play(r.name); }, "pl"), btn("SEND HEARTBEAT", () => A.send(r.name), "pl"), btn("MORE", () => { more = !more; confirmDel = null; renaming = null; render(); }));
+  x.append(btn(playing ? "STOP" : "PLAY", () => { playing ? A.stopPlay() : A.play(r.name); }, "pl"), btn("SEND HEARTBEAT", () => sendBoth(r.name), "pl"), btn("MORE", () => { more = !more; confirmDel = null; renaming = null; render(); }));
   d.append(x);
   if (more) {
     const y = div("a");
+    if (a && a.reliable) y.append(btn("SEND PICTURE ONLY", () => A.sendPicture(r.name, picture(a, r.name), false)), btn("SEND MP3 ONLY", () => A.send(r.name)));
     y.append(btn("SAVE MP3", () => A.saveMp3(r.name)), btn("SAVE RAW WAV", () => A.saveRaw(r.name)), btn("SHARE RAW WAV", () => A.shareRaw(r.name)), btn("SAVE FILTERED WAV", () => A.saveFiltered(r.name)), btn("SAVE GRAPH CSV", () => A.saveCsv(r.name)), btn("RENAME", () => { renaming = r.name; render(); }), btn("DELETE", () => { confirmDel = r.name; render(); }, "danger"));
     d.append(y);
     const g = div("seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", "Spot of this recording"); for (const n of [1, 2, 3, 4, 0]) { const b = btn(n ? "Spot " + n : "None", () => { setSpot(r.name, n); render(); }); b.setAttribute("aria-pressed", (spots[r.name] || 0) === n); g.append(b); } d.append(g);
@@ -349,10 +350,34 @@ function drawGap(c, q) {
 }
 // The typical beat as a picture: time across, pitch up, brighter is louder.
 const HEAT = [[27, 36, 48], [30, 84, 84], [63, 174, 127], [240, 200, 100], [255, 246, 214]];
-function drawMap(c, a) {
-  const { g, r, W, H, col } = prep(c), m = a.x.map, n = m.length, k = m[0].length, base = H - 16 * r, im = document.createElement("canvas"); im.width = k; im.height = n; const q = im.getContext("2d"), d = q.createImageData(k, n);
+function heat(m) {
+  const n = m.length, k = m[0].length, im = document.createElement("canvas"); im.width = k; im.height = n; const q = im.getContext("2d"), d = q.createImageData(k, n);
   for (let y = 0; y < n; y++) for (let x = 0; x < k; x++) { const v = m[n - 1 - y][x] / 99 * 4, i = Math.min(3, Math.floor(v)), f = v - i, o = 4 * (y * k + x); for (let j = 0; j < 3; j++) d.data[o + j] = HEAT[i][j] + f * (HEAT[i + 1][j] - HEAT[i][j]); d.data[o + 3] = 255; }
-  q.putImageData(d, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, W, base);
+  q.putImageData(d, 0, 0); return im;
+}
+/** The picture to send, 1080 by 1350, as base64 PNG: rate in a heart, the typical heartbeat, six seconds of beats. */
+function picture(a, name) {
+  const c = document.createElement("canvas"), W = c.width = 1080, H = c.height = 1350, g = c.getContext("2d"), font = (w, s) => { g.font = w + " " + s + 'px "Roboto Condensed","sans-serif-condensed",Roboto,sans-serif'; }, col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#2b394c"); bg.addColorStop(1, "#151c26"); g.fillStyle = bg; g.fillRect(0, 0, W, H); g.textAlign = "center";
+  g.save(); g.translate(W / 2 - 252, 36); g.scale(21, 21); g.fillStyle = col("--rec"); g.fill(new Path2D(document.querySelector("#heart path").getAttribute("d"))); g.restore();
+  g.fillStyle = "#fff"; font(700, 180); g.fillText(Math.round(a.rate), W / 2, 312); font(600, 52); g.fillText("bpm", W / 2, 376);
+  const box = (y, h, f) => { g.save(); g.beginPath(); g.moveTo(60 + 24, y); g.arcTo(W - 60, y, W - 60, y + h, 24); g.arcTo(W - 60, y + h, 60, y + h, 24); g.arcTo(60, y + h, 60, y, 24); g.arcTo(60, y, W - 60, y, 24); g.closePath(); g.clip(); g.fillStyle = "#1b2430"; g.fillRect(60, y, W - 120, h); f(); g.restore(); };
+  const m = a.x && a.x.map && a.x.map.length ? a.x.map : null, top = m ? 960 : 640, tall = m ? 230 : 550;
+  if (m) box(550, 380, () => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(heat(m), 60, 550, W - 120, 380); });
+  // The clearest six seconds: beats stand furthest above the rest, nothing unusual inside.
+  const span = Math.min(6, a.seconds - 1), at = t => a.trace[Math.round((t - a.traceAt) * 100)] || 0, avg = l => l.length ? l.reduce((x, y) => x + y, 0) / l.length : 0;
+  const cut = f => a.trace.slice(Math.round((f - a.traceAt) * 100), Math.round((f - a.traceAt + span) * 100)), inside = f => t => t >= f && t < f + span; let from = a.traceAt, best = -1;
+  for (const t of a.bt) { const f = t - .25, q = inside(f); if (f < a.traceAt || f + span > a.traceAt + a.trace.length / 100) continue; const score = avg([...a.s1.filter(q), ...a.s2.filter(q)].map(at)) / (avg(cut(f)) + 1) / (a.bt.some((u, k) => q(u) && a.bo[k]) ? 4 : 1); if (score > best) { best = score; from = f; } }
+  const raw = cut(from), v = raw.map((u, i) => ((raw[i - 1] ?? u) + 2 * u + (raw[i + 1] ?? u)) / 4), hi = Math.max(1, ...v);
+  box(top, tall, () => { g.strokeStyle = col("--play"); g.lineWidth = 6; g.lineJoin = "round"; g.beginPath(); v.forEach((u, i) => { const x = 60 + i / (v.length - 1) * (W - 120), y = top + tall - 24 - u / hi * (tall - 54); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); });
+  g.fillStyle = "#fff"; font(600, 44); g.fillText("The sound of my heart", W / 2, 1256); g.fillStyle = col("--dim"); font(400, 30); g.fillText(title(name), W / 2, 1304, W - 120);
+  return c.toDataURL("image/png").split(",")[1];
+}
+/** Picture and MP3 together. Without a clear heartbeat there is nothing to draw, so only the MP3 goes. */
+function sendBoth(name) { const a = ana[name]; if (a && a.reliable) A.sendPicture(name, picture(a, name), true); else A.send(name); }
+function drawMap(c, a) {
+  const { g, r, W, H, col } = prep(c), n = a.x.map.length, k = a.x.map[0].length, base = H - 16 * r;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(heat(a.x.map), 0, 0, W, base);
   const Y = f => base - (f - a.x.mf0 + a.x.mf / 2) / a.x.mf / n * base, X = t => (t + .15) * 100 / k * W; g.fillStyle = col("--fg"); g.strokeStyle = "rgba(237,241,245,.16)"; g.lineWidth = 1; for (const f of [100, 200, 300]) { const y = Math.round(Y(f)) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.fillText(f + " Hz", 4 * r, y - 3 * r); }
   g.fillStyle = col("--dim"); g.textAlign = "center"; g.fillText("S1", X(0), H - 4 * r); g.fillText("S2", X(a.s1s2), H - 4 * r); g.fillText("next S1", Math.min(W - 24 * r, X(a.cycle)), H - 4 * r);
 }

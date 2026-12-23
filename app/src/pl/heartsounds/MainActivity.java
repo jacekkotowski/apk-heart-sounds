@@ -218,17 +218,25 @@ public class MainActivity extends Activity {
         busy = true;
         new Thread(() -> { try { job.run(null); } catch (Throwable e) { notice = what + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()); } finally { busy = false; } }, "work").start();
     }
+    /** Shares the picture of one recording, a PNG made by the screen, alone or together with its MP3. */
+    private void sendPicture(String name, byte[] png) {
+        work("Can't send", tmp -> { ArrayList<Uri> u = new ArrayList<>(); u.add(picture(name, png)); share(u, "image/png", null, "Send picture"); });
+    }
+    private Uri picture(String name, byte[] png) throws java.io.IOException {
+        File f = new File(shareDir(), Render.base(new File(name).getName()) + ".png"); try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(png); } return uri("share", f.getName());
+    }
     /** Makes an MP3 of each recording with the current filter and pitch, then opens the share sheet. One recording with a measured rate gets it in the message. */
-    private void sendMp3(String[] names) {
+    private void sendMp3(String[] names, byte[] png) {
         final Cfg c = cfg; final double shift = shiftHz;
         work("Can't send", tmp -> {
             File[] old = shareDir().listFiles(); // the receiving app may still be reading a recent one
             if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 3600_000L) f.delete();
             ArrayList<Uri> uris = new ArrayList<>();
             for (String n : names) { File out = new File(shareDir(), Render.base(n) + ".mp3"); Render.mp3(named(n), out, c, shift, Render.base(n)); uris.add(uri("share", out.getName())); }
+            if (png != null) uris.add(0, picture(names[0], png));
             String text = null;
             if (names.length == 1) { int[] fs = {0}; Analysis a = Analysis.run(Render.plain(named(names[0]), fs), fs[0]); if (a.reliable) text = "My heartbeat: " + Math.round(a.rate) + " beats per minute."; }
-            share(uris, "audio/mpeg", text, names.length == 1 ? "Send heartbeat" : "Send " + names.length + " heartbeats");
+            share(uris, png == null ? "audio/mpeg" : "*/*", text, names.length == 1 ? "Send heartbeat" : "Send " + names.length + " heartbeats");
         });
     }
     private static Uri uri(String kind, String name) { return new Uri.Builder().scheme("content").authority("pl.heartsounds.files").appendPath(kind).appendPath(name).build(); }
@@ -326,7 +334,11 @@ public class MainActivity extends Activity {
             return !dst.exists() && named(name).renameTo(dst);
         }
         /** Names come one per line. */
-        @JavascriptInterface public void send(String names) { sendMp3(names.split("\n")); }
+        @JavascriptInterface public void send(String names) { sendMp3(names.split("\n"), null); }
+        /** png is base64. With mp3 the picture and the sound go together, otherwise only the picture. */
+        @JavascriptInterface public void sendPicture(String name, String png, boolean mp3) {
+            byte[] b = android.util.Base64.decode(png, android.util.Base64.DEFAULT); if (mp3) sendMp3(new String[]{name}, b); else MainActivity.this.sendPicture(name, b);
+        }
         @JavascriptInterface public void saveMp3(String name) {
             final Cfg c = cfg; final double shift = shiftHz; export(Render.base(name) + ".mp3", "audio/mpeg", tmp -> Render.mp3(named(name), tmp, c, shift, Render.base(name)));
         }

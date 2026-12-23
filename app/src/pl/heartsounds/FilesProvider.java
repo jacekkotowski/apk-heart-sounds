@@ -10,12 +10,12 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Hands recordings (raw/...) and finished MP3s (share/...) to the app the user picked in the share sheet. */
+/** Hands recordings (raw/...) and finished MP3s and pictures (share/...) to the app the user picked in the share sheet. */
 public class FilesProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
-    private static boolean mp3(Uri u) { return "share".equals(u.getPathSegments().get(0)); }
+    private static boolean made(Uri u) { return "share".equals(u.getPathSegments().get(0)); }
     private File file(Uri u) throws FileNotFoundException {
-        File f = new File(mp3(u) ? new File(getContext().getCacheDir(), "share") : MainActivity.dir(getContext()), new File(u.getLastPathSegment()).getName());
+        File f = new File(made(u) ? new File(getContext().getCacheDir(), "share") : MainActivity.dir(getContext()), new File(u.getLastPathSegment()).getName());
         if (!f.exists()) throw new FileNotFoundException();
         return f;
     }
@@ -25,7 +25,7 @@ public class FilesProvider extends ContentProvider {
         try { File f = file(u); c.addRow(new Object[]{f.getName(), f.length()}); } catch (FileNotFoundException ignored) {}
         return c;
     }
-    @Override public String getType(Uri u) { return mp3(u) ? "audio/mpeg" : "audio/wav"; }
+    @Override public String getType(Uri u) { return !made(u) ? "audio/wav" : u.getLastPathSegment().endsWith(".png") ? "image/png" : "audio/mpeg"; }
     @Override public Uri insert(Uri u, ContentValues v) { return null; }
     @Override public int delete(Uri u, String s, String[] a) { return 0; }
     @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }

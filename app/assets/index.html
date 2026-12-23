@@ -40,7 +40,12 @@ input[type=range]{width:100%;accent-color:var(--play);height:28px}
 input[type=text]{flex:1;min-width:0;min-height:40px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 8px}
 .danger{color:var(--rec)}
 .ana{display:flex;flex-direction:column;gap:6px}.ana canvas{display:block;width:100%;background:var(--panel);border-radius:4px}.ana h3{margin:8px 0 0;font-size:14px;font-weight:600}.ana h3 span{font-weight:400;color:var(--dim)}
-.st{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.st div{background:var(--panel);border-radius:4px;padding:8px}.st b{display:block;font:600 19px/1.2 var(--ui)}.st span{color:var(--dim);font-size:12px;line-height:1.2;display:block}
+.st{display:grid;grid-template-columns:repeat(3,1fr);column-gap:14px}.st div{border-bottom:1px solid var(--line);padding:8px 0}.st b{display:block;font:600 21px/1.2 var(--ui);font-variant-numeric:tabular-nums}
+.tabs{display:flex;border-bottom:1px solid var(--line)}.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);font-size:14px;padding:0}.tabs button[aria-selected=true]{color:var(--fg);border-color:var(--play)}
+.say{font-size:17px;font-weight:600;margin-top:4px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duo>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+#helpb{justify-self:end;width:44px;border-radius:50%;padding:0;font-size:18px}#helpb[aria-expanded=true]{background:var(--play);color:#10201a}
+#help svg{display:block;width:100%}#chest{max-width:340px;margin:auto}#chest text{font:600 11px var(--ui);fill:var(--dim)}#chest .sp{cursor:pointer;outline:none}#chest .sp:focus-visible circle.d{stroke:var(--amber)}#chest .sp circle.d{fill:var(--bg);stroke:var(--play);stroke-width:2}#chest .sp text{fill:var(--fg);font-size:13px;text-anchor:middle}#chest .sp.on circle.d{fill:var(--play)}#chest .sp.on text{fill:#10201a}
+#spot{min-height:44px;text-align:center;font-size:14px;color:var(--dim)}#spot b{color:var(--fg)}.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;text-align:center;font-size:13px;line-height:1.25;color:var(--dim)}.how svg{height:52px;margin-bottom:4px;fill:none;stroke:var(--play);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.st span{color:var(--dim);font-size:12px;line-height:1.2;display:block}
 .scr{overflow-x:auto;border-radius:4px}.scr canvas{width:auto;max-width:none}
 .k{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px}
 .top{display:flex;gap:10px;align-items:center;min-height:44px;width:100%;text-align:left;background:none;border:0;padding:0}.top .t{flex:1;min-width:0}.top .bpm{font:600 16px var(--mono)}
@@ -54,7 +59,7 @@ input[type=text]{flex:1;min-width:0;min-height:40px;font:inherit;color:var(--fg)
     <div id="beat"><svg id="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15 2 11.500 2 7.700 2 4.600 4.400 2.500 7 2.500c2 0 3.900 1.100 5 3 1.100-1.900 3-3 5-3 2.600 0 5 2.100 5 5.200C22 11.500 19 15 12 21z"/></svg><b id="bpm" hidden></b><span id="q">Listening…</span><span id="clock" class="c"></span></div>
     <canvas id="scope" aria-label="Heart sound graph, last 6 seconds"></canvas>
     <div class="meter" title="Microphone level"><i id="lvl"></i></div>
-    <div id="ctl"><button id="adv" aria-expanded="false">SETTINGS</button><button id="recb" aria-label="Record">REC</button><span></span></div>
+    <div id="ctl"><button id="adv" aria-expanded="false">SETTINGS</button><button id="recb" aria-label="Record">REC</button><button id="helpb" aria-expanded="false" aria-controls="help" aria-label="Where and how to record">?</button></div>
     <div id="advp" hidden>
       <div id="view" class="seg" role="group" aria-label="Graph"><button data-v="smooth">Smooth trace</button><button data-v="wave">Waveform</button></div>
       <div id="seg" class="seg" role="group" aria-label="Filter"><button data-f="heart">Heart</button><button data-f="wide">Wide</button><button data-f="raw">Raw</button></div>
@@ -67,7 +72,23 @@ input[type=text]{flex:1;min-width:0;min-height:40px;font:inherit;color:var(--fg)
       <label for="mic">Microphone<select id="mic"></select></label>
       <div id="size"></div>
     </div>
-    <div class="tip" id="how">Press the phone's bottom edge onto bare skin just left of the breastbone. Move it slowly until the heart lights up, then press REC and hold still.</div>
+    <div id="help" hidden>
+      <svg id="chest" viewBox="20 8 280 200" role="group" aria-label="Chest map, as in a mirror">
+        <path d="M138 10C139 34 136 46 116 53C88 61 58 64 48 86C41 104 40 150 38 206M182 10C181 34 184 46 204 53C232 61 262 64 272 86C279 104 280 150 282 206M72 112C76 140 80 172 80 206M248 112C244 140 240 172 240 206" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round"/>
+        <g fill="none" stroke="var(--line)" stroke-width="2.500" stroke-linecap="round"><path d="M154 72C134 66 104 64 82 70M166 72C186 66 216 64 238 70"/><path d="M152 91C122 84 94 92 82 106M168 91C198 84 226 92 238 106"/><path d="M152 107C122 100 94 108 82 122M168 107C198 100 226 108 238 122"/><path d="M152 123C122 116 94 124 82 138M168 123C198 116 226 124 238 138"/><path d="M152 139C122 132 94 140 82 154M168 139C198 132 226 140 238 154"/><path d="M152 154C122 147 94 155 82 169M168 154C198 147 226 155 238 169"/></g>
+        <rect x="153" y="70" width="14" height="84" rx="6" fill="var(--line)"/>
+        <path d="M168 104C176 122 168 142 146 154C128 163 112 164 108 156C104 144 116 124 130 112C142 101 162 94 168 104Z" fill="var(--rec)" opacity=".38"/>
+        <circle cx="104" cy="134" r="2.500" fill="var(--dim)"/><circle cx="216" cy="134" r="2.500" fill="var(--dim)"/>
+        <g class="sp" data-n="1" role="button" tabindex="0" aria-label="Spot 1"><circle cx="143" cy="139" r="18" fill="transparent"/><circle class="d" cx="143" cy="139" r="10"/><text x="143" y="143.5">1</text></g><g class="sp" data-n="2" role="button" tabindex="0" aria-label="Spot 2"><circle cx="113" cy="155" r="18" fill="transparent"/><circle class="d" cx="113" cy="155" r="10"/><text x="113" y="159.5">2</text></g><g class="sp" data-n="3" role="button" tabindex="0" aria-label="Spot 3"><circle cx="143" cy="99" r="18" fill="transparent"/><circle class="d" cx="143" cy="99" r="10"/><text x="143" y="103.5">3</text></g><g class="sp" data-n="4" role="button" tabindex="0" aria-label="Spot 4"><circle cx="177" cy="99" r="18" fill="transparent"/><circle class="d" cx="177" cy="99" r="10"/><text x="177" y="103.5">4</text></g>
+        <text x="24" y="24">YOUR LEFT</text><text x="296" y="24" text-anchor="end">YOUR RIGHT</text>
+      </svg>
+      <div id="spot" role="status"></div>
+      <div class="how">
+        <div><svg viewBox="0 0 70 52" aria-hidden="true"><path d="M8 4C16 16 16 36 8 48" stroke="var(--dim)"/><rect x="15" y="17" width="46" height="17" rx="4"/><path d="M19 22v7" stroke="var(--rec)" stroke-width="3"/></svg>Bottom edge of the phone on bare skin, light steady pressure</div>
+        <div><svg viewBox="0 0 70 52" aria-hidden="true"><circle cx="16" cy="25" r="6"/><path d="M24 33h20l14 0M6 42h58M26 27c8-5 14-3 20 6" /><path d="M44 12c4-4 8 4 12 0" stroke="var(--dim)"/></svg>Sit or lie down, keep still, breathe gently</div>
+        <div><svg viewBox="0 0 70 52" aria-hidden="true"><circle cx="35" cy="28" r="18"/><path d="M35 28V17M35 28l8 5M31 5h8M35 5v5"/></svg>Quiet room, 60 seconds shows more than 30</div>
+      </div>
+    </div>
   </div>
   <div id="msg" role="status"></div>
   <div id="bar"><span id="count"></span><button id="selb">SELECT</button></div>
@@ -103,6 +124,12 @@ if (A && !A.unprocessed()) { $("src").options[0].textContent = "Unprocessed (not
 $("dur").value = "30"; $("nr").value = "-0.2";
 const sel = id => { const el = $(id), s = get(id, null); if (s !== null) { el.value = s; if (el.value !== s) el.selectedIndex = 0; } el.addEventListener("change", () => { put(id, el.value); sendCfg(); }); };
 ["dur", "nr", "hum", "src", "mic", "shift"].forEach(sel);
+// Where to record.
+const SPOTS = { 1: ["Start here.", "Left edge of the breastbone, level with the nipple. Both sounds are usually clear."], 2: ["Tip of the heart.", "Below the left nipple, a little toward the middle. Under the breast if there is one. The first sound is strongest here."], 3: ["Top left.", "Beside the breastbone, two finger widths below the collarbone. Good for the second sound."], 4: ["Top right.", "Same height, right side of the breastbone. Also good for the second sound."] };
+function spot(n) { for (const g of $("chest").querySelectorAll(".sp")) g.classList.toggle("on", g.dataset.n === String(n)); const b = document.createElement("b"); b.textContent = SPOTS[n][0]; $("spot").replaceChildren(b, " " + SPOTS[n][1]); }
+for (const g of $("chest").querySelectorAll(".sp")) { g.addEventListener("click", () => spot(g.dataset.n)); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); spot(g.dataset.n); } }); }
+function help(on) { $("help").hidden = !on; $("helpb").setAttribute("aria-expanded", on); }
+$("helpb").addEventListener("click", () => help($("help").hidden)); spot(1);
 $("adv").addEventListener("click", () => { const h = !$("advp").hidden; $("advp").hidden = h; $("adv").setAttribute("aria-expanded", !h); });
 
 // Graph: the last 6 seconds, one point per 10 ms, scaled to the recent signal so weak heart sounds are visible.
@@ -168,7 +195,7 @@ function row(r, st) {
     d.append(y);
     if (renaming === r.name) {
       const z = div("a"), i = document.createElement("input"); i.type = "text"; i.id = "newname"; i.setAttribute("aria-label", "New name"); i.value = title(r.name);
-      z.append(i, btn("SAVE", () => { if (A.rename(r.name, i.value)) { delete ana[r.name]; show(null); refresh(); } else say("That name can't be used."); })); d.append(z);
+      z.append(i, btn("SAVE", () => { if (A.rename(r.name, i.value)) { delete ana[r.name]; delete hist[r.name]; show(null); refresh(); } else say("That name can't be used."); })); d.append(z);
     }
     if (confirmDel === r.name) { const z = div("a"); z.append(btn("DELETE FOREVER", () => { del([r.name]); }, "danger"), btn("CANCEL", () => { confirmDel = null; render(); })); d.append(z); }
   }
@@ -183,7 +210,7 @@ function row(r, st) {
 function show(name) { open = name; more = false; confirmDel = null; renaming = null; if (name && !(name in ana)) measure(name); render(); }
 function measure(name) { anaWait = name; A.analyse(name); }
 function del(names) {
-  const left = A.remove(names.join("\n")); for (const n of names) delete ana[n];
+  const left = A.remove(names.join("\n")); for (const n of names) { delete ana[n]; delete hist[n]; }
   picked = null; confirmDel = null; open = null; say(left ? left + " could not be deleted." : names.length === 1 ? "Deleted." : names.length + " recordings deleted."); refresh();
 }
 // Bulk actions on marked recordings.
@@ -200,37 +227,72 @@ $("selb").addEventListener("click", () => { picked = picked ? null : new Set(); 
 // Measurements of one recording.
 let ana = {}, anaWait = null;
 const ODD = ["", "early beat", "knock", "sounds different", "pause"], ms = v => Math.round(v * 1000) + " ms";
+let tab = "Overview";
+// One line per measured recording, kept on the phone for the History tab.
+let hist = {}; try { hist = JSON.parse(get("hist", "{}")) || {}; } catch (e) {}
+function remember(n, a) { hist[n] = a && a.reliable ? { r: a.rate, s: a.slow, f: a.fast, c: a.x && a.x.rms, g: a.s1s2 } : {}; const have = new Set(items.map(i => i.name)); for (const k in hist) if (!have.has(k)) delete hist[k]; put("hist", JSON.stringify(hist)); }
+function fill() { if (anaWait || last.rec) return; const n = items.slice(0, 30).find(i => !(i.name in hist)); if (n) measure(n.name); } // measure the others one by one
 function anaPanel(a, name) {
-  const p = div("ana"), cv = (h, label, f, into) => { const c = document.createElement("canvas"); c.style.height = h + "px"; c.setAttribute("aria-label", label); (into || p).append(c); requestAnimationFrame(() => f(c)); return c; };
-  const head = (t, sub) => { const h = document.createElement("h3"); h.textContent = t + " "; const s = document.createElement("span"); s.textContent = sub || ""; h.append(s); p.append(h); return s; };
+  const p = div("ana"), x = a.x || {}, ok = v => v !== null && v !== undefined;
+  const cv = (h, label, f, into) => { const c = document.createElement("canvas"); c.style.height = h + "px"; c.setAttribute("aria-label", label); (into || p).append(c); requestAnimationFrame(() => { if (c.isConnected) f(c); }); return c; };
+  const head = (t, sub, into) => { const h = document.createElement("h3"); h.textContent = t + " "; const s = document.createElement("span"); s.textContent = sub || ""; h.append(s); (into || p).append(h); return s; };
   const key = (el, c, t) => { const k = document.createElement("i"); k.className = "k"; k.style.background = "var(" + c + ")"; el.append(k, t); };
-  if (a.reliable) {
-    const st = div("st"), tile = (v, l) => { const d = div(), b = document.createElement("b"); b.textContent = v; const s = document.createElement("span"); s.textContent = l; d.append(b, s); st.append(d); };
-    tile(Math.round(a.rate), "beats per minute"); tile(Math.round(a.slow) + "–" + Math.round(a.fast), "slowest–fastest"); tile(a.change === null ? "–" : ms(a.change), "change beat to beat");
-    tile(ms(a.s1s2), "first to second sound"); tile(ms(a.cycle - a.s1s2), "second to next first"); tile(ms(a.cycle), "one beat");
-    tile(a.beats, "clean beats"); tile(Math.round(a.pitch) + " Hz", "main pitch"); tile(Math.round(a.above) + " dB", "beats above quiet");
-    tile(a.s1.length, "beats found"); tile((a.s1s2 / a.cycle * 100).toFixed(0) + "%", "S1–S2 share of a beat"); tile(a.between === null ? "–" : (a.between > 0 ? "+" : "") + a.between.toFixed(1) + " dB", "sound in S1–S2 gap against S2–S1 gap");
-    p.append(st);
-  } else p.append(div("", "No clear heartbeat: " + a.why + "."));
-  if (a.trace && a.trace.length) {
-    const s = head("Whole recording", "tap to play from there"); if (a.reliable) { key(s, "--s1", "S1"); key(s, "--s2", "S2"); }
-    const w = div("scr"); p.append(w); const c = cv(96, "Whole recording", c => drawAll(c, a), w); c.style.width = Math.max(100, a.seconds * 24) + "px"; c.style.minWidth = "100%";
-    c.addEventListener("click", e => { const f = e.offsetX / c.clientWidth; if (last.play === name) A.seek(f); else { A.play(name); setTimeout(() => A.seek(f), 50); } });
+  const tiles = l => { const st = div("st"); for (const [v, t] of l) { const d = div(), b = document.createElement("b"), s = document.createElement("span"); b.textContent = v; s.textContent = t; d.append(b, s); st.append(d); } p.append(st); };
+  const from = f => { if (last.play === name) A.seek(f); else { A.play(name); setTimeout(() => A.seek(f), 50); } };
+  const whole = () => {
+    if (!a.trace || !a.trace.length) return; const s = head("Whole recording", "tap to play from there"); if (a.reliable) { key(s, "--s1", "S1"); key(s, "--s2", "S2"); }
+    const w = div("scr"); p.append(w); const c = cv(96, "Whole recording", c => drawAll(c, a), w); c.style.width = Math.max(100, a.seconds * 24) + "px"; c.style.minWidth = "100%"; c.addEventListener("click", e => from(e.offsetX / c.clientWidth));
+  };
+  if (!a.reliable) { p.append(div("", "No clear heartbeat: " + a.why + ".")); whole(); return p; }
+  const many = (n, one) => n + " " + one + (n === 1 ? "" : "s"), db = v => ok(v) ? (v >= .05 ? "+" : v <= -.05 ? "−" : "") + Math.abs(v).toFixed(1) + " dB" : "–", t = v => ok(v) ? ms(v) : "–", pc = v => ok(v) ? Math.round(v * 100) + "%" : "–";
+  const rhythm = !a.rhythm ? "Rhythm: too much noise to judge" : a.uneven ? "Irregular throughout" : a.early || a.pauses ? [a.early && many(a.early, "early beat"), a.pauses && many(a.pauses, "pause")].filter(Boolean).join(", ") : a.change > .06 * a.cycle ? "Varies gently, no early beats or pauses" : "Steady, no early beats or pauses";
+  const tb = div("tabs"); tb.setAttribute("role", "tablist"); for (const n of ["Overview", "Rhythm", "Sounds", "History"]) { const b = btn(n, () => { tab = n; render(); if (n === "History") fill(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", tab === n); tb.append(b); } p.append(tb);
+  if (tab !== "History") p.append(div("say", tab === "Sounds" ? "Beats are " + pc(x.alike) + " alike" : rhythm));
+  if (tab === "Overview") {
+    tiles([[Math.round(a.rate), "beats per minute"], [Math.round(a.slow) + "–" + Math.round(a.fast), "slowest–fastest"], [a.s1.length, "beats found"], [t(a.cycle), "one beat"], [t(a.s1s2), "first to second sound"], [t(a.cycle - a.s1s2), "second to next first"]]);
+    whole();
+    if (x.map && x.map.length) { head("Your heartbeat", "pitch and loudness of a typical beat"); cv(190, "Heartbeat picture", c => drawMap(c, a)); }
   }
-  if (!a.reliable) return p;
-  const early = a.early, pauses = a.pauses, many = (n, one) => n + " " + one + (n === 1 ? "" : "s"), rh = head("Rhythm", "");
-  rh.textContent = !a.rhythm ? "too much noise to judge, record again" : a.uneven ? "irregular throughout" : early || pauses ? [early && many(early, "early beat"), pauses && many(pauses, "pause")].filter(Boolean).join(", ") : a.change > .06 * a.cycle ? "no early beats or pauses, varies gently" : "steady, no early beats or pauses";
-  if (a.rhythm) { const st = div("st"); [[early, "early beats"], [pauses, "pauses"], [Math.round(a.swing * 100) + "%", "beats that jump in length"]].forEach(([v, l]) => { const d = div(), b = document.createElement("b"), s = document.createElement("span"); b.textContent = v; s.textContent = l; d.append(b, s); st.append(d); }); p.append(st); }
-  if (!a.uneven && early + pauses) { // tap one to hear it
-    const x = div("a ev"); a.bo.forEach((o, i) => { if ((o === 1 || o === 4) && x.children.length < 12) x.append(btn("▶ " + ODD[o] + " " + fmt(a.bt[i]), () => { const f = Math.max(0, a.bt[i] - 2) / a.seconds; if (last.play === name) A.seek(f); else { A.play(name); setTimeout(() => A.seek(f), 50); } })); }); p.append(x);
+  if (tab === "Rhythm") {
+    if (a.rhythm && !a.uneven && a.early + a.pauses) { const e = div("a ev"); a.bo.forEach((o, i) => { if ((o === 1 || o === 4) && e.children.length < 12) e.append(btn("▶ " + ODD[o] + " " + fmt(a.bt[i]), () => from(Math.max(0, a.bt[i] - 2) / a.seconds))); }); p.append(e); }
+    if (a.rhythm) tiles([[t(x.sd), "spread of beat lengths"], [t(x.rms), "change beat to beat"], [pc(x.over50), "changes over 50 ms"], [a.early, "early beats"], [a.pauses, "pauses"], [pc(a.swing), "beats that jump in length"]]);
+    else p.append(div("tip", "Beat-to-beat numbers need a clearer recording. Try another spot on the map under ?."));
+    if (a.bt.length > 2) {
+      const n = a.bo.filter(o => o).length, s = head("Rate over time", "beats per minute"); if (n) key(s, "--odd", n + " unusual"); const c = cv(120, "Rate over time", c => drawRate(c, a)), m = div("m", "Tap a beat for its values."); p.append(m);
+      if (ok(x.wave)) p.append(div("tip", "It swings " + Math.round(x.wave) + " times a minute by " + ms(x.waveSize) + ", most likely with your breathing."));
+      c.addEventListener("click", e => { const at = e.offsetX / c.clientWidth * a.seconds; let b = 0; a.bt.forEach((v, i) => { if (Math.abs(v - at) < Math.abs(a.bt[b] - at)) b = i; }); m.textContent = "Beat " + (b + 1) + " at " + a.bt[b].toFixed(1) + " s" + (a.bi[b] > 0 ? ": " + Math.round(60 / a.bi[b]) + " per minute, " + ms(a.bi[b]) : "") + (a.bo[b] ? " · " + ODD[a.bo[b]] : ""); });
+    }
+    const v = lengths(a);
+    if (a.rhythm && v.filter(i => i > 0).length > 4) {
+      const d = div("duo"), l = div(), q = div(); d.append(l, q); p.append(d);
+      head("Beat lengths", "how often", l); cv(170, "Beat lengths", c => drawHist(c, a, v), l); head("This beat, next beat", "", q); cv(170, "Each beat against the next", c => drawPairs(c, a, v), q); p.append(div("tip", "A narrow peak and one tight spot: steady. Wide peak and a cloud: irregular."));
+    }
+    const g = gapPairs(a, x); if (a.rhythm && g.length > 7) { head("S1–S2 gap against beat length", "one dot per beat"); cv(150, "Gap against beat length", c => drawGap(c, g)); }
   }
-  if (a.rhythm && a.bi.filter(v => v > 0).length > 4) { head("Each beat against the next", "one spot: steady, a cloud: irregular"); const c = cv(220, "Each beat against the next", c => drawPairs(c, a)); c.style.width = "220px"; c.style.alignSelf = "center"; }
-  head("Every beat", "one row per beat, brighter is louder"); cv(Math.min(260, 24 + 5 * a.bt.length), "Every beat stacked", c => drawStack(c, a));
-  if (a.avg.length) { head("Typical beat", "middle value, band holds half of the beats"); cv(130, "Typical beat", c => drawBeat(c, a)); }
-  if (a.bt.length > 2) { const n = a.bo.filter(o => o).length, s = head("Rate over time", "beats per minute"); if (n) key(s, "--odd", n + " unusual"); const c = cv(110, "Rate over time", c => drawRate(c, a)), t = div("m", "Tap a beat for its values."); p.append(t);
-    c.addEventListener("click", e => { const at = e.offsetX / c.clientWidth * a.seconds; let b = 0; a.bt.forEach((v, i) => { if (Math.abs(v - at) < Math.abs(a.bt[b] - at)) b = i; }); t.textContent = "Beat " + (b + 1) + " at " + a.bt[b].toFixed(1) + " s" + (a.bi[b] > 0 ? ": " + Math.round(60 / a.bi[b]) + " per minute, " + ms(a.bi[b]) : "") + (a.bo[b] ? " · " + ODD[a.bo[b]] : ""); }); }
+  if (tab === "Sounds") {
+    const l2 = x.l2 ? mid(x.l2) : null, sw = x.l1 ? quart(x.l1, .9) - quart(x.l1, .1) : null;
+    tiles([[ok(x.p1) ? x.p1 + " Hz" : "–", "first sound, pitch"], [ok(x.p2) ? x.p2 + " Hz" : "–", "second sound, pitch"], [db(l2), "second against first"], [t(x.d1), "first sound lasts"], [t(x.d2), "second sound lasts"], [ok(sw) ? sw.toFixed(1) + " dB" : "–", "first sound varies by"], [Math.round(a.above) + " dB", "beats above quiet"], [db(a.between), "S1–S2 gap against S2–S1"], [pc(a.s1s2 / a.cycle), "S1–S2 share of a beat"]]);
+    if (x.sp1 && x.sp1.length) { const s = head("Pitch", ""); key(s, "--s1", "S1"); key(s, "--s2", "S2"); if (x.sp0.length) key(s, "--dim", "quiet part"); cv(150, "Pitch of the sounds", c => drawSpec(c, x)); }
+    if (x.l1 && x.l1.length > 4) { const s = head("Loudness of each beat", ""); key(s, "--s1", "S1"); key(s, "--s2", "S2"); cv(120, "Loudness of each beat", c => drawLoud(c, a, x)); }
+    if (a.avg.length) { head("Typical beat", "band holds half of the beats"); cv(130, "Typical beat", c => drawBeat(c, a)); }
+    head("Every beat", "one row per beat, brighter is louder"); cv(Math.min(260, 24 + 5 * a.bt.length), "Every beat stacked", c => drawStack(c, a));
+  }
+  if (tab === "History") {
+    const l = items.filter(i => hist[i.name] && hist[i.name].r).reverse().slice(-30), left = items.slice(0, 30).filter(i => !(i.name in hist)).length;
+    if (l.length < 2) p.append(div("tip", left ? "Measuring your other recordings…" : "Appears once two recordings have a clear heartbeat."));
+    else {
+      const r = l.map(i => hist[i.name].r); p.append(div("say", l.length + " recordings, " + Math.round(Math.min(...r)) + "–" + Math.round(Math.max(...r)) + " bpm")); tiles([[Math.round(mid(r)), "usual rate"], [(d => d ? (d > 0 ? "+" : "−") + Math.abs(d) : "same")(Math.round(a.rate) - Math.round(mid(r))), "this one against usual"], [left ? left + " left" : "all", "measured"]]);
+      head("Rate", "line: slowest to fastest beat"); const c = cv(150, "Rate of each recording", c => drawPast(c, l, i => [i.r, i.s, i.f], name, "")), go = c => c.addEventListener("click", e => show(l[Math.max(0, Math.min(l.length - 1, Math.floor(e.offsetX / c.clientWidth * l.length)))].name)); go(c);
+      if (l.filter(i => ok(hist[i.name].c)).length > 1) { head("Change beat to beat", "ms"); go(cv(110, "Change beat to beat of each recording", c => drawPast(c, l, i => ok(i.c) ? [i.c * 1000] : null, name, ""))); }
+      p.append(div("tip", "Tap a dot to open that recording."));
+    }
+  }
   return p;
 }
+const quart = (v, q) => { const s = v.filter(x => x !== null).sort((a, b) => a - b); return s.length ? s[Math.round(q * (s.length - 1))] : null; }, mid = v => quart(v, .5);
+// Beat lengths to the millisecond where they are plain, otherwise as detected.
+const lengths = a => a.bi.map((v, i) => a.bo[i] === 2 || a.bo[i + 1] === 2 ? 0 : a.x && a.x.len && a.x.len[i] > 0 ? a.x.len[i] : v);
+const gapPairs = (a, x) => !x.gap ? [] : x.gap.map((g, i) => [x.len[i], g]).filter(p => p[0] > 0 && p[1] > 0 && Math.abs(p[1] - a.s1s2) < .08);
 function prep(c) { const r = window.devicePixelRatio || 1, W = Math.round(c.clientWidth * r), H = Math.round(c.clientHeight * r), cs = getComputedStyle(document.documentElement), g = c.getContext("2d"); c.width = W; c.height = H; g.font = 11 * r + "px sans-serif"; return { g, r, W, H, col: n => cs.getPropertyValue(n).trim() }; }
 function drawAll(c, a) {
   const { g, r, W, H, col } = prep(c), base = H - 15 * r, X = t => t / a.seconds * W;
@@ -249,11 +311,58 @@ function drawStack(c, a) {
   g.fillStyle = col("--dim"); g.textAlign = "center"; g.fillText("S1", X(0), H - 4 * r); g.fillText("S2", X(a.s1s2), H - 4 * r); g.fillText("next S1", X(a.cycle), H - 4 * r);
 }
 // Length of each beat across, length of the next one up. Early beats fall below and left of the group, pauses above and right.
-function drawPairs(c, a) {
-  const { g, r, W, H, col } = prep(c), v = a.bi.filter(x => x > 0), lo = Math.floor(Math.min(...v) * 10 - .3) / 10, hi = Math.ceil(Math.max(...v) * 10 + .3) / 10, m = 18 * r, X = t => m + (t - lo) / (hi - lo) * (W - m - 6 * r), Y = t => H - m - (t - lo) / (hi - lo) * (H - m - 6 * r);
+function drawPairs(c, a, all) {
+  const { g, r, W, H, col } = prep(c), v = all.filter(x => x > 0), lo = Math.floor(Math.min(...v) * 10 - .3) / 10, hi = Math.ceil(Math.max(...v) * 10 + .3) / 10, m = 18 * r, X = t => m + (t - lo) / (hi - lo) * (W - m - 6 * r), Y = t => H - m - (t - lo) / (hi - lo) * (H - m - 6 * r);
   g.strokeStyle = col("--line"); g.lineWidth = 1; g.beginPath(); g.moveTo(X(lo), Y(lo)); g.lineTo(X(hi), Y(hi)); g.moveTo(m, 0); g.lineTo(m, H - m); g.lineTo(W, H - m); g.stroke();
-  for (let i = 0; i + 1 < a.bi.length; i++) if (a.bi[i] > 0 && a.bi[i + 1] > 0) { const odd = [a.bo[i], a.bo[i + 1]].some(o => o === 1 || o === 4); g.fillStyle = col(odd ? "--odd" : "--s1"); g.globalAlpha = .85; g.beginPath(); g.arc(X(a.bi[i]), Y(a.bi[i + 1]), 4 * r, 0, 7); g.fill(); }
+  for (let i = 0; i + 1 < all.length; i++) if (all[i] > 0 && all[i + 1] > 0) { const odd = [a.bo[i], a.bo[i + 1]].some(o => o === 1 || o === 4); g.fillStyle = col(odd ? "--odd" : "--s1"); g.globalAlpha = .85; g.beginPath(); g.arc(X(all[i]), Y(all[i + 1]), 3.5 * r, 0, 7); g.fill(); }
   g.globalAlpha = 1; g.fillStyle = col("--dim"); g.fillText(lo.toFixed(1) + " s", m, H - 4 * r); g.textAlign = "right"; g.fillText(hi.toFixed(1) + " s", W - 2 * r, H - 4 * r); g.textAlign = "center"; g.fillText("this beat", (W + m) / 2, H - 4 * r); g.save(); g.translate(11 * r, (H - m) / 2); g.rotate(-Math.PI / 2); g.fillText("next beat", 0, 0); g.restore();
+}
+// How often each beat length came, in steps that suit the spread. The line marks the middle.
+function drawHist(c, a, all) {
+  const { g, r, W, H, col } = prep(c), v = all.filter(x => x > 0), lo0 = Math.min(...v), hi0 = Math.max(...v), w = [.005, .01, .02, .05, .1, .2].find(w => (hi0 - lo0) / w <= 16) || .2, lo = Math.floor(lo0 / w) - 1, n = Math.max(7, Math.floor(hi0 / w) - lo + 2), k = new Array(n).fill(0), base = H - 16 * r;
+  for (const x of v) k[Math.floor(x / w) - lo]++; const top = Math.max(...k), X = t => (t / w - lo) / n * W;
+  g.fillStyle = col("--play"); k.forEach((m, i) => { if (m) g.fillRect(i * W / n + r, base - m / top * (base - 18 * r), W / n - 2 * r, m / top * (base - 18 * r)); });
+  const m = mid(v); g.strokeStyle = col("--fg"); g.lineWidth = r; g.beginPath(); g.moveTo(X(m), 14 * r); g.lineTo(X(m), base); g.stroke(); g.textAlign = "center"; g.fillStyle = col("--fg"); g.fillText(ms(m), Math.max(24 * r, Math.min(W - 24 * r, X(m))), 11 * r);
+  g.fillStyle = col("--dim"); g.textAlign = "left"; g.fillText(Math.round(lo * w * 1000), 3 * r, H - 4 * r); g.textAlign = "right"; g.fillText(Math.round((lo + n) * w * 1000) + " ms", W - 3 * r, H - 4 * r);
+}
+// Does the gap between the sounds stretch when the beat gets longer? Dots with the best straight line.
+function drawGap(c, q) {
+  const { g, r, W, H, col } = prep(c), xs = q.map(p => p[0]), ys = q.map(p => p[1]), px = Math.max(.01, (Math.max(...xs) - Math.min(...xs)) * .08), py = Math.max(.01, (Math.max(...ys) - Math.min(...ys)) * .15), x0 = Math.min(...xs) - px, x1 = Math.max(...xs) + px, y0 = Math.min(...ys) - py, y1 = Math.max(...ys) + py, base = H - 16 * r, X = v => (v - x0) / (x1 - x0) * W, Y = v => base - (v - y0) / (y1 - y0) * (base - 4 * r);
+  const n = q.length, mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n; let sxy = 0, sxx = 1e-12; q.forEach(p => { sxy += (p[0] - mx) * (p[1] - my); sxx += (p[0] - mx) ** 2; }); const k = sxy / sxx;
+  g.save(); g.beginPath(); g.rect(0, 0, W, base); g.clip(); g.strokeStyle = col("--dim"); g.lineWidth = 1.5 * r; g.beginPath(); g.moveTo(X(x0), Y(my + k * (x0 - mx))); g.lineTo(X(x1), Y(my + k * (x1 - mx))); g.stroke(); g.restore();
+  g.fillStyle = col("--s2"); g.globalAlpha = .85; for (const p of q) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 3.5 * r, 0, 7); g.fill(); } g.globalAlpha = 1;
+  g.fillStyle = col("--dim"); g.fillText("gap " + ms(y1), 4 * r, 12 * r); g.fillText(ms(y0), 4 * r, base - 4 * r); g.fillText("beat " + ms(x0), 4 * r, H - 3 * r); g.textAlign = "right"; g.fillText(ms(x1), W - 4 * r, H - 3 * r);
+}
+// The typical beat as a picture: time across, pitch up, brighter is louder.
+const HEAT = [[27, 36, 48], [30, 84, 84], [63, 174, 127], [240, 200, 100], [255, 246, 214]];
+function drawMap(c, a) {
+  const { g, r, W, H, col } = prep(c), m = a.x.map, n = m.length, k = m[0].length, base = H - 16 * r, im = document.createElement("canvas"); im.width = k; im.height = n; const q = im.getContext("2d"), d = q.createImageData(k, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < k; x++) { const v = m[n - 1 - y][x] / 99 * 4, i = Math.min(3, Math.floor(v)), f = v - i, o = 4 * (y * k + x); for (let j = 0; j < 3; j++) d.data[o + j] = HEAT[i][j] + f * (HEAT[i + 1][j] - HEAT[i][j]); d.data[o + 3] = 255; }
+  q.putImageData(d, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, W, base);
+  const Y = f => base - (f - a.x.mf0 + a.x.mf / 2) / a.x.mf / n * base, X = t => (t + .15) * 100 / k * W; g.fillStyle = col("--fg"); g.strokeStyle = "rgba(237,241,245,.16)"; g.lineWidth = 1; for (const f of [100, 200, 300]) { const y = Math.round(Y(f)) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.fillText(f + " Hz", 4 * r, y - 3 * r); }
+  g.fillStyle = col("--dim"); g.textAlign = "center"; g.fillText("S1", X(0), H - 4 * r); g.fillText("S2", X(a.s1s2), H - 4 * r); g.fillText("next S1", Math.min(W - 24 * r, X(a.cycle)), H - 4 * r);
+}
+// Strength at each frequency, 40 dB from top to bottom.
+function drawSpec(c, x) {
+  const { g, r, W, H, col } = prep(c), n = x.sp1.length, base = H - 16 * r, X = i => i / (n - 1) * W, Y = v => 6 * r + Math.min(1, -v / 40) * (base - 6 * r), F = f => (f - x.f0) / x.fs;
+  g.strokeStyle = col("--line"); g.lineWidth = 1; g.beginPath(); for (const f of [50, 100, 150, 200, 250]) { const q = Math.round(X(F(f))) + .5; g.moveTo(q, 0); g.lineTo(q, base); } g.stroke(); g.fillStyle = col("--dim"); g.textAlign = "center"; for (const f of [50, 100, 150, 200, 250]) g.fillText(f + (f === 250 ? " Hz" : ""), X(F(f)), H - 3 * r);
+  const line = (v, k, w) => { g.strokeStyle = col(k); g.lineWidth = w * r; g.lineJoin = "round"; g.beginPath(); v.forEach((u, i) => i ? g.lineTo(X(i), Y(u)) : g.moveTo(X(i), Y(u))); g.stroke(); }; g.save(); g.beginPath(); g.rect(0, 0, W, base); g.clip(); if (x.sp0.length) line(x.sp0, "--dim", 1); line(x.sp2, "--s2", 2); line(x.sp1, "--s1", 2); g.restore();
+}
+// Loudness of both sounds in every beat, in dB against the usual first sound.
+function drawLoud(c, a, x) {
+  const { g, r, W, H, col } = prep(c), all = [...x.l1, ...x.l2].filter(v => v !== null), lo = Math.min(-3, quart(all, .02) - 2), hi = Math.max(3, quart(all, .98) + 2), base = H - 15 * r, X = t => t / a.seconds * (W - 42 * r), Y = v => 6 * r + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (base - 10 * r);
+  g.strokeStyle = col("--line"); g.lineWidth = 1; g.beginPath(); const z = Math.round(Y(0)) + .5; g.moveTo(0, z); g.lineTo(W, z); g.stroke();
+  for (const [v, k] of [[x.l2, "--s2"], [x.l1, "--s1"]]) { g.strokeStyle = g.fillStyle = col(k); g.lineWidth = 1.5 * r; g.lineJoin = "round"; let pen = false; g.beginPath(); v.forEach((u, i) => { if (u === null) { pen = false; return; } pen ? g.lineTo(X(x.at[i]), Y(u)) : g.moveTo(X(x.at[i]), Y(u)); pen = true; }); g.stroke(); v.forEach((u, i) => { if (u !== null) { g.beginPath(); g.arc(X(x.at[i]), Y(u), 2.2 * r, 0, 7); g.fill(); } }); }
+  g.fillStyle = col("--dim"); g.fillText("0 s", 4 * r, H - 2 * r); g.textAlign = "right"; g.fillText(Math.round(a.seconds) + " s", X(a.seconds), H - 2 * r); g.fillText("+" + Math.round(hi) + " dB", W - 4 * r, 12 * r); g.fillText("−" + Math.round(-lo) + " dB", W - 4 * r, base - 4 * r);
+}
+// One dot per recording, oldest on the left, the open one filled bright.
+function drawPast(c, l, f, name) {
+  const { g, r, W, H, col } = prep(c), v = l.map(i => f(hist[i.name])), all = v.filter(Boolean).flat(), lo = Math.floor(Math.min(...all) / 10) * 10, hi = Math.max(lo + 10, Math.ceil(Math.max(...all) / 10) * 10), base = H - 16 * r, X = i => (i + .5) / l.length * W, Y = u => base - 6 * r - (u - lo) / (hi - lo) * (base - 24 * r);
+  g.strokeStyle = col("--line"); g.lineWidth = 1; g.beginPath(); for (const b of [lo, hi]) { const y = Math.round(Y(b)) + .5; g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
+  g.strokeStyle = col("--play"); g.globalAlpha = .5; g.lineWidth = 1.5 * r; g.beginPath(); let pen = false; v.forEach((u, i) => { if (!u) return; pen ? g.lineTo(X(i), Y(u[0])) : g.moveTo(X(i), Y(u[0])); pen = true; }); g.stroke();
+  v.forEach((u, i) => { if (u && u.length > 1) { g.lineWidth = 4 * r; g.lineCap = "round"; g.beginPath(); g.moveTo(X(i), Y(u[1])); g.lineTo(X(i), Y(u[2])); g.stroke(); } }); g.globalAlpha = 1;
+  v.forEach((u, i) => { if (!u) return; const me = l[i].name === name; g.fillStyle = col(me ? "--fg" : "--play"); g.beginPath(); g.arc(X(i), Y(u[0]), (me ? 6 : 4) * r, 0, 7); g.fill(); });
+  g.fillStyle = col("--dim"); g.fillText(hi, 4 * r, Y(hi) - 3 * r); g.fillText(lo, 4 * r, Y(lo) - 3 * r); const day = i => title(l[i].name).slice(0, 10); g.fillText(day(0), 4 * r, H - 3 * r); g.textAlign = "right"; g.fillText(day(l.length - 1), W - 4 * r, H - 3 * r);
 }
 function drawRate(c, a) {
   const { g, r, W, H, col } = prep(c), v = a.bi.map(i => i > 0 ? 60 / i : 0), ok = v.filter((x, i) => x && !a.bo[i]), lo = Math.floor((Math.min(...ok, a.slow) - 3) / 10) * 10, hi = Math.ceil((Math.max(...ok, a.fast) + 3) / 10) * 10, base = H - 15 * r;
@@ -272,7 +381,7 @@ function drawBeat(c, a) {
   g.fillStyle = col("--dim"); g.textAlign = "center"; g.fillText("S1", T(0), H - 3 * r); g.fillText("S2", T(a.s1s2), H - 3 * r); g.fillText("next S1", T(a.cycle), H - 3 * r); g.textAlign = "left"; g.fillText("0.1 s per line", 4 * r, 12 * r);
 }
 function render() {
-  const l = $("list"); l.textContent = ""; bar(); $("how").hidden = items.length > 2;
+  const l = $("list"); l.textContent = ""; bar(); 
   if (!items.length) { const e = div("", "Your recordings appear here."); e.id = "empty"; l.append(e); }
   for (const r of items) l.append(row(r, last));
 }
@@ -298,7 +407,7 @@ function tick() {
   if (changed) refresh();
   if (ended && items.length && s.secs === 0 && items[0].name !== newest) show(items[0].name); // measure the new recording at once
   if (!s.rec) newest = items.length ? items[0].name : null;
-  if (anaWait) { const j = JSON.parse(A.analysis()); if (j) { ana[j.name] = j.a; if (j.name === anaWait) anaWait = null; render(); } }
+  { const j = JSON.parse(A.analysis()); if (j) { ana[j.name] = j.a; if (j.a) j.a.x = j.x; remember(j.name, j.a); if (j.name === anaWait) anaWait = null; render(); if (tab === "History") fill(); } }
   if (pull() || marks) draw();
   const sk = $("seek"); if (sk && !sk.matches(":active") && s.dur) sk.value = s.pos / s.dur * 1000;
   const pt = $("pt"); if (pt) pt.textContent = fmt(s.pos) + " / " + fmt(s.dur);
@@ -306,7 +415,7 @@ function tick() {
 let newest = null;
 $("recb").addEventListener("click", () => { say(""); if (was.rec) A.stopRec(); else { sendCfg(); A.startRec(); } });
 sendCfg(); setView(); draw();
-if (A) { refresh(); if (items.length) show(items[0].name); setInterval(tick, 100); tick(); } else say("Open this inside the app.");
+if (A) { refresh(); help(!items.length); if (items.length) show(items[0].name); setInterval(tick, 100); tick(); } else say("Open this inside the app.");
 window.addEventListener("resize", draw);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && A) { refresh(); fillMics(); sendCfg(); } });
 $("mic").addEventListener("pointerdown", () => { if (A && !was.rec) fillMics(); });

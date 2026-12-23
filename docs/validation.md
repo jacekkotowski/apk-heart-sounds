@@ -1,6 +1,6 @@
 # Validation
 
-Last updated: 2026-12-22, version 0.4.0
+Last updated: 2026-12-23, version 0.5.0 (the detector is unchanged since 0.4.0)
 
 ## What was tested
 
@@ -39,6 +39,15 @@ Real recordings with at least 14 annotated beats in a row (1,076 of them) were c
 | As recorded, with phone noise at 6 dB | 78% | 42% of 53 and 41% of 17 | 1.1 early, 0.3 pauses; none in 78% of recordings |
 
 3% of recordings as recorded were called irregular throughout. In the fastest hearts there was no room to move a beat 30% earlier, so those had no early beats made. When the beats are not clear enough the app says that it cannot judge the rhythm.
+
+## Statistics
+
+`Stats.java` works on the beats that the detector found. The detector does not use it.
+
+- **Beat lengths**, 40 synthetic recordings per noise level: typical error 0.2 to 1.7 ms from light to heavy noise. The detector alone, which works in 5 ms steps, is 2.0 to 2.6 ms off.
+- **Pitch and loudness**, same recordings: pitch right to 5 Hz, second sound against the first right to 0.4 dB.
+- **Slow wave in the rate**: found in 20 of 20 recordings at every noise level, within 0.3 a minute. In 300 random rhythms one was named twice.
+- **Real recordings, clean against the same with phone noise** (half of the recordings). Where the rhythm could be judged, the beat-to-beat change matched the clean value with a correlation of 0.6 to 0.7 and read high: 43 ms where the clean recordings gave 31 (6 dB). Where it could not be judged the correlation was 0.2 to 0.3, so these numbers are not shown then. Loudness of the second sound was 1 to 1.5 dB off, and the pitch of the first sound was within 10 Hz in about half.
 
 ## Beat-locked filter
 

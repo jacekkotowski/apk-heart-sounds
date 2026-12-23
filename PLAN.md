@@ -1,6 +1,6 @@
 # Heart Sounds plan
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 
@@ -13,10 +13,11 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 | Listening before recording, live rate and S1/S2 marks (0.3.0) | Detector tested on 1,757 stethoscope recordings cut to 10 s. Listening itself not run on a phone |
 | New detector (0.3.0) | Tested on stethoscope recordings, clean and with simulated phone noise, see docs/validation.md |
 | Beat-locked filter (0.3.0) | Tested on stethoscope recordings with added noise. Not heard on a phone |
-| MP3, 32 kbit/s (0.3.0) | Decoded with ffmpeg: coding error 70 dB below the sound, 120 kB for 30 s. Encoding speed on a phone unknown, 0.4 s on a computer |
-| Send, bulk send, bulk delete (0.3.0) | Tested in a headless browser. The Android share sheet not run on a phone |
+| MP3, 32 kbit/s (0.3.0) | Decoded with ffmpeg: coding error 70 dB below the sound, 120 kB for 30 s. Works on the owner's phone (0.4.1) |
+| Send, bulk send, bulk delete (0.3.0) | Sending works on the owner's phone (0.4.1). Bulk actions tested in a headless browser |
 | Measurements and graphs (0.3.0) | Tested on synthetic beats and in a headless browser |
 | Early beats, pauses, irregular rhythm (0.4.0) | Tested on real recordings cut and rejoined with a known rhythm, see docs/validation.md. Not tested on a person with an irregular heart |
+| Statistics pages, history, chest map (0.5.0) | Tested on synthetic beats, real stethoscope recordings and in a headless browser. Not run on a phone |
 | Sound between S1 and S2, as a number in dB | Back in 0.3.1 without the flag. Tested on synthetic beats |
 
 ## Found on the owner's phone (one 30 s recording, 2026-11-11)
@@ -25,7 +26,7 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 - The microphone cuts off steeply below about 50 Hz; most energy is at 60 to 150 Hz. This is why the detector searches several bands.
 - 81 beats per minute with 0.2.1. No reference measurement was taken.
 
-## Next: phone test of 0.4.1
+## Next: phone test of 0.5.0
 
 1. Open the app: it asks for the microphone once, then the graph moves. Android shows its microphone dot while the app is open.
 2. Phone on the chest: does the heart light up within 10 seconds, and does the rate match a pulse count?
@@ -35,6 +36,8 @@ A heart recorder and heartbeat detector. Record, measure, send. Nothing else.
 6. SELECT several, SEND MP3, then DELETE.
 7. Leave the app: the microphone dot goes away. Record with the screen off: it continues.
 8. How long does making the MP3 take?
+9. Press ?: is the chest map readable? Record at spots 1 to 4: which is clearest?
+10. Open History: are the older recordings measured one after another?
 
 ## Ideas for more sensitivity, not built
 

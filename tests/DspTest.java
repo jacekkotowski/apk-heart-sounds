@@ -163,6 +163,18 @@ public class DspTest {
         System.out.printf("   unusual beats: plain %d of %d, with knock %d of %d%n", oddPlain, an.beatOdd.length, oddKnock, ak.beatOdd.length);
         check("plain beats have no unusual beat; the knock is marked as a knock and nothing else is", oddPlain == 0 && knockAt9 && oddKnock <= 2);
         check("export names drop .wav", Render.base("2026-11-20_08-00-00.wav").equals("2026-11-20_08-00-00") && Render.base("a.b").equals("a.b"));
+        System.out.println("== Statistics");
+        double[] bw = new double[4000 * 40]; float[] bf = new float[bw.length]; java.util.List<Double> bt = new java.util.ArrayList<>();
+        for (double t = 0.6; t < 39; t += 0.85 + 0.03 * Math.sin(2 * Math.PI * 0.25 * t)) { bt.add(t); burst(bw, 4000, t, 0.02, 300, 60, 60); burst(bw, 4000, t + 0.3, 0.013, 150, 90, 90); }
+        for (int i = 0; i < bf.length; i++) bf[i] = (float) (bw[i] + 20 * R.nextGaussian());
+        Analysis as = Analysis.run(bf, 4000); Stats st = Stats.run(as, bf, 4000); double worst = 0; int plainBeats = 0;
+        for (int i = 0; i < st.len.length; i++) if (st.len[i] > 0) { plainBeats++; double near = 9; for (int j = 0; j + 1 < bt.size(); j++) if (Math.abs(bt.get(j) + 0.03 - st.at[i]) < 0.1) near = Math.abs(bt.get(j + 1) - bt.get(j) - st.len[i]); worst = Math.max(worst, near); }
+        System.out.printf("   %d beat lengths, worst error %.1f ms; wave %.1f a minute, %.0f ms; second sound %.1f dB; pitch %.0f and %.0f Hz; lasting %.0f and %.0f ms; alike %.2f%n", plainBeats, 1000 * worst, st.wave, 1000 * st.waveSize, Stats.pct(st.loud2, 0.5), st.pitch1, st.pitch2, 1000 * st.dur1, 1000 * st.dur2, st.alike);
+        check("beat lengths are right within 2 ms", plainBeats > 35 && worst < 0.002);
+        check("the slow wave made (15 a minute, 60 ms) is found", Math.abs(st.wave - 15) < 0.7 && Math.abs(st.waveSize - 0.06) < 0.012);
+        check("pitch and loudness of both sounds", Math.abs(st.pitch1 - 60) <= 5 && Math.abs(st.pitch2 - 90) <= 5 && Math.abs(Stats.pct(st.loud2, 0.5) + 6) < 1 && st.dur1 > st.dur2 && st.alike > 0.95);
+        check("no wave in an even rhythm, no statistics without a heartbeat", Double.isNaN(Stats.run(an, plain, 4000).wave) && Stats.run(ao, noiseOnly, 4000).at.length == 0);
+        check("statistics are valid JSON without NaN", !st.json().contains("NaN") && !Stats.run(ao, noiseOnly, 4000).json().contains("NaN") && st.map.length > 40);
         System.out.println("== Rhythm");
         float[] ect = new float[4000 * 40], af = new float[4000 * 40]; double tb1 = 0.5, tb2 = 0.5; double[] w1 = new double[ect.length], w2 = new double[ect.length]; int made = 0, beatsMade = 0;
         for (int i = 0; tb1 < 39; i++) { burst(w1, 4000, tb1, 0.03, 300, 45, 80); burst(w1, 4000, tb1 + 0.3, 0.02, 210, 60, 110); tb1 += i % 10 == 5 ? 0.58 : i % 10 == 6 ? 1.08 : i == 22 ? 1.66 : 0.83; if (i % 10 == 5 && tb1 < 39) made++; }

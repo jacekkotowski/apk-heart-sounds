@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private volatile boolean playStop, busy, rendering;
     private volatile String playName, notice;
     private volatile double playPos, playDur, seekTo = -1;
-    private volatile String analysis;
+    private final java.util.concurrent.ConcurrentLinkedQueue<String> analysis = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private volatile Listener listener; private volatile boolean visible, asked; private volatile long recAsked;
     private volatile float listenLevel; private volatile long listenClip; private volatile String listenInfo = "";
 
@@ -344,11 +344,11 @@ public class MainActivity extends Activity {
         /** Finds the beats in a recording and measures them. The result is read with analysis(). */
         @JavascriptInterface public void analyse(String name) {
             new Thread(() -> {
-                try { int[] fs = {0}; float[] x = Render.plain(named(name), fs); analysis = "{\"name\":" + jq(name) + ",\"a\":" + Analysis.run(x, fs[0]).json() + "}"; }
-                catch (Throwable e) { notice = "Can't measure: " + e.getMessage(); analysis = "{\"name\":" + jq(name) + ",\"a\":null}"; }
+                try { int[] fs = {0}; float[] x = Render.plain(named(name), fs); Analysis a = Analysis.run(x, fs[0]); analysis.add("{\"name\":" + jq(name) + ",\"a\":" + a.json() + ",\"x\":" + Stats.run(a, x, fs[0]).json() + "}"); }
+                catch (Throwable e) { notice = "Can't measure: " + e.getMessage(); analysis.add("{\"name\":" + jq(name) + ",\"a\":null}"); }
             }, "analyse").start();
         }
-        @JavascriptInterface public String analysis() { String a = analysis; analysis = null; return a == null ? "null" : a; }
+        @JavascriptInterface public String analysis() { String a = analysis.poll(); return a == null ? "null" : a; }
         @JavascriptInterface public void saveCsv(String name) {
             final Cfg c = cfg; if (c.raw()) { notice = "Choose Heart sounds or Wide first. The CSV holds the filtered signal."; return; }
             export(Render.base(name) + "_" + c.tag() + ".csv", "text/csv", tmp -> Render.csv(named(name), tmp, c));
